@@ -14,7 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 import package
-from simulator import SimulatorSession, select_simulator
+from simulator import SimulatorSession, select_simulator, _SimulatorCommandFailure
 
 
 class SimulatorInventoryTests(unittest.TestCase):
@@ -241,13 +241,172 @@ class SimulatorSessionTests(unittest.TestCase):
                 raise subprocess.TimeoutExpired(args, kwargs["timeout"], output=b"Waiting for SpringBoard\n")
             return self.command(args, **kwargs)
         self.run.side_effect = command
-        with self.assertRaisesRegex(package.PackageError, "bootstatus exceeded 300s"):
+        with self.assertRaisesRegex(_SimulatorCommandFailure, "bootstatus exceeded 300s") as failure:
             self.session.boot()
+        self.assertEqual(failure.exception.phase, "bootstatus")
         phase = next(item for item in self.session.evidence["phases"] if item["name"] == "bootstatus")
         self.assertEqual(phase["status"], "timed_out")
         self.assertEqual((self.session.artifacts / phase["log"]).read_bytes(), b"Waiting for SpringBoard\n")
         self.session.cleanup()
         self.assertIsNone(self.state)
+
+    def graphics_timeout(self, *, state="Booted", runtime=None, inventory=None, fail_query=False):
+        """Exercise real phase dispatch/exception handling, without a Simulator."""
+        self.session.label = "capture"
+        self.session.create()
+        self.commands.clear()
+        def command(args, **kwargs):
+            if args[:3] == ["xcrun", "simctl", "bootstatus"]:
+                self.state = state
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"], output=b"")
+            if args[:4] == ["xcrun", "simctl", "list", "devices"] and kwargs["timeout"] == 30:
+                self.commands.append(args)
+                if fail_query:
+                    raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+                value = ({"devices": {runtime or self.session.runtime: [
+                    {"udid": self.udid, "state": state, "isAvailable": True},
+                    {"udid": self.other, "state": "Booted", "isAvailable": True, "name": "private unrelated device"}]}}
+                    if inventory is None else inventory)
+                return subprocess.CompletedProcess(args, 0, stdout=json.dumps(value).encode())
+            return self.command(args, **kwargs)
+        self.run.side_effect = command
+
+    def test_graphics_bootstatus_timeout_requires_owned_booted_confirmation_and_real_pixels(self):
+        self.graphics_timeout()
+        self.session.boot_for_graphics()
+        attempt = self.session.evidence["graphics_boot_attempts"][-1]
+        self.assertEqual(attempt["status"], "awaiting_framebuffer")
+        self.assertEqual(attempt["timeout_phase"], "bootstatus")
+        self.assertEqual(attempt["owned_booted_confirmation"]["runtime"], self.session.runtime)
+        self.assertNotIn("framebuffer", self.session.evidence)
+        phase = next(p for p in self.session.evidence["phases"] if p["name"] == "bootstatus")
+        self.assertEqual(phase["status"], "timed_out")
+        self.assertEqual((self.session.artifacts / phase["log"]).read_bytes(), b"")
+        self.session.probe_framebuffer()
+        self.assertEqual(attempt["status"], "framebuffer_verified")
+        self.assertEqual(self.session.evidence["framebuffer"]["decoded_gray_range"], 255)
+        evidence = (self.session.artifacts / "simulator-lifecycle.json").read_text()
+        self.assertNotIn(self.other, evidence)
+        self.assertNotIn("private unrelated", evidence)
+        self.session.cleanup()
+
+    def test_display_preflight_normal_boot_still_requires_framebuffer_without_fallback(self):
+        self.session = SimulatorSession(self.root / "normal-display", label="display-preflight")
+        self.session.create()
+        self.session.boot_for_graphics()
+        attempt = self.session.evidence["graphics_boot_attempts"][-1]
+        self.assertEqual((attempt["bootstatus"], attempt["status"]), ("passed", "awaiting_framebuffer"))
+        self.assertFalse(any(p["name"] == "graphics-owned-state" for p in self.session.evidence["phases"]))
+        self.session.probe_framebuffer()
+        self.assertEqual(attempt["status"], "framebuffer_verified")
+        self.session.cleanup()
+
+    def test_graphics_timeout_rejects_booting_shutdown_foreign_or_unavailable_device(self):
+        rt = "com.apple.CoreSimulator.SimRuntime.iOS-27-0"
+        own = {"udid": self.udid, "state": "Booted", "isAvailable": True}
+        payloads = [
+            {"devices": {rt: [{**own, "state": "Booting"}]}},
+            {"devices": {rt: [{**own, "state": "Shutdown"}]}},
+            {"devices": {"wrong-runtime": [own]}},
+            {"devices": {rt: [{**own, "udid": self.other}]}},
+            {"devices": {rt: [{**own, "isAvailable": False}]}},
+            {"devices": {rt: [own, own]}},
+            {"devices": {rt: [own], "other-runtime": [own]}},
+        ]
+        for index, payload in enumerate(payloads):
+            with self.subTest(payload=payload):
+                self.session = SimulatorSession(self.root / f"reject-{index}", label="capture")
+                self.run.side_effect = self.command
+                self.graphics_timeout(inventory=payload)
+                with self.assertRaisesRegex(package.PackageError, "unique exact owned"):
+                    self.session.boot_for_graphics()
+                self.assertEqual(self.session.evidence["graphics_boot_attempts"][-1]["status"], "failed")
+                self.assertFalse(any(args[:3] == ["xcrun", "simctl", "io"] for args in self.commands))
+                self.session.cleanup()
+
+    def test_graphics_timeout_rejects_invalid_or_unconfirmed_inventory(self):
+        for index, payload in enumerate(({}, [], {"devices": []}, {"devices": {"runtime": {}}},
+                                          {"devices": {"runtime": [{"udid": "invalid"}]}},
+                                          {"devices": {"runtime": [None]}})):
+            with self.subTest(payload=payload):
+                self.session = SimulatorSession(self.root / f"invalid-{index}", label="capture")
+                self.run.side_effect = self.command
+                self.graphics_timeout(inventory=payload)
+                with self.assertRaisesRegex(package.PackageError, "invalid owned-device state"):
+                    self.session.boot_for_graphics()
+                self.session.cleanup()
+        self.session = SimulatorSession(self.root / "unconfirmed", label="display-preflight")
+        self.run.side_effect = self.command
+        self.graphics_timeout(fail_query=True)
+        with self.assertRaisesRegex(_SimulatorCommandFailure, "graphics-owned-state exceeded") as failure:
+            self.session.boot_for_graphics()
+        self.assertEqual(failure.exception.phase, "graphics-owned-state")
+        self.assertNotIn("owned_booted_confirmation", self.session.evidence["graphics_boot_attempts"][-1])
+        self.session.cleanup()
+
+    def test_graphics_fallback_never_accepts_other_phase_nonzero_or_io_failure(self):
+        self.session.label = "capture"
+        self.session.create()
+        cases = (("boot", _SimulatorCommandFailure("boot timed out", "timed_out", phase="boot")),
+                 ("bootstatus", _SimulatorCommandFailure("nonzero", "command_failed", 2, phase="bootstatus")),
+                 ("bootstatus", _SimulatorCommandFailure("missing identity", "timed_out")),
+                 ("bootstatus", _SimulatorCommandFailure("wrong identity", "timed_out", phase="other")),
+                 ("bootstatus", OSError("evidence disk unavailable")))
+        for phase, error in cases:
+            with self.subTest(phase=phase, error=error):
+                observed = []
+                def run(name, *args, **kwargs):
+                    observed.append(name)
+                    if name == phase:
+                        raise error
+                    return b""
+                with mock.patch.object(self.session, "_run", side_effect=run), mock.patch.object(self.session, "health"), \
+                        self.assertRaises(type(error)):
+                    self.session.boot_for_graphics()
+                self.assertNotIn("graphics-owned-state", observed)
+        self.session.cleanup()
+
+    def test_native_and_editor_boot_keep_strict_timeout_behavior(self):
+        for label in ("native", "editor"):
+            with self.subTest(label=label):
+                self.session = SimulatorSession(self.root / label, label=label)
+                self.run.side_effect = self.command
+                self.session.create()
+                self.commands.clear()
+                with self.assertRaisesRegex(package.PackageError, "reserved for capture"):
+                    self.session.boot_for_graphics()
+                self.assertEqual(self.commands, [])
+                def command(args, **kwargs):
+                    if args[:3] == ["xcrun", "simctl", "bootstatus"]:
+                        raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+                    return self.command(args, **kwargs)
+                self.run.side_effect = command
+                with self.assertRaisesRegex(_SimulatorCommandFailure, "bootstatus exceeded"):
+                    self.session.boot()
+                self.assertNotIn("graphics_boot_attempts", self.session.evidence)
+                self.assertFalse(any(p["name"] == "graphics-owned-state" for p in self.session.evidence["phases"]))
+                self.session.cleanup()
+
+    def test_graphics_reboot_reuses_exact_readiness_but_still_refuses_blank_pixels(self):
+        self.graphics_timeout()
+        prior = self.run.side_effect
+        def command(args, **kwargs):
+            if args[-1].endswith("simulator-framebuffer.png"):
+                Path(args[-1]).write_bytes(b"partial")
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+            if args[0] == "ffmpeg":
+                return subprocess.CompletedProcess(args, 0, stdout=bytes(256))
+            return prior(args, **kwargs)
+        self.run.side_effect = command
+        self.session.boot_for_graphics()
+        with self.assertRaisesRegex(package.PackageError, "undecodable or blank"):
+            self.session.probe_framebuffer()
+        attempts = self.session.evidence["graphics_boot_attempts"]
+        self.assertEqual(len(attempts), 2)
+        self.assertTrue(all(a["bootstatus"] == "timed_out" and a["status"] == "awaiting_framebuffer" for a in attempts))
+        self.assertEqual(sum(args[:4] == ["xcrun", "simctl", "shutdown", self.udid] for args in self.commands), 1)
+        self.assertNotIn("framebuffer", self.session.evidence)
+        self.session.cleanup()
 
     def test_capture_setup_timeout_retains_failure_and_cleans_owned_device(self):
         self.session.create()

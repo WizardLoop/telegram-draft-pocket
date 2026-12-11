@@ -45,7 +45,39 @@ class DisplayPreflightTests(unittest.TestCase):
             with mock.patch.object(display, "record_probe") as record, self.assertRaises(display.package.PackageError):
                 display.check(out, "iPhone 17", "27.0")
             record.assert_not_called()
+            session.boot_for_graphics.assert_called_once()
+            session.boot.assert_not_called()
             report = json.loads((out / "display-result.json").read_text())
             self.assertEqual((report["status"],report["error"],report["cleanup_error"]),
                              ("failed","no screenshot","shutdown timed out"))
             self.assertFalse(report["ownership_released"])
+
+    def test_graphics_boot_still_requires_pixels_and_verified_recording_before_success(self):
+        for movie_error in (None, display.package.PackageError("movie lacks changing frames")):
+            with self.subTest(movie_error=movie_error), tempfile.TemporaryDirectory() as d, \
+                    mock.patch.object(display, "SimulatorSession") as factory:
+                out = Path(d) / "probe"
+                session = factory.return_value
+                session.create.return_value = "synthetic-device"
+                session.ownership_released = True
+                session.evidence = {"phases": [], "framebuffer": {"width": 1206, "height": 2622}}
+                session.attach_mock(mock.Mock(), "boot_for_graphics")
+                session.attach_mock(mock.Mock(), "probe_framebuffer")
+                def recording(actual_session, directory):
+                    self.assertIs(actual_session, session)
+                    self.assertLess(session.method_calls.index(mock.call.boot_for_graphics()),
+                                    session.method_calls.index(mock.call.probe_framebuffer()))
+                    if movie_error:
+                        raise movie_error
+                    return {"width": 1206, "height": 2622, "decoded_sample_frames": 2}
+                with mock.patch.object(display, "record_probe", side_effect=recording) as record:
+                    if movie_error:
+                        with self.assertRaises(display.package.PackageError):
+                            display.check(out, "iPhone 17", "27.0")
+                    else:
+                        display.check(out, "iPhone 17", "27.0")
+                session.boot.assert_not_called()
+                record.assert_called_once()
+                session.cleanup.assert_called_once()
+                report = json.loads((out / "display-result.json").read_text())
+                self.assertEqual(report["status"], "failed" if movie_error else "passed")

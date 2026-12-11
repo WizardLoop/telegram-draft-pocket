@@ -732,7 +732,7 @@ def capture(checkout, configuration, cache, artifacts, test_filter, *, appearanc
         identity_path.write_text(json.dumps(identity, indent=2) + "\n", encoding="utf-8")
         session.release_build_server(checkout)
         session.prepare_framebuffer()
-        session.boot()
+        session.boot_for_graphics()
         # The bounded display recovery may reboot this UUID. Apply all visual
         # settings afterwards so that the verified appearance belongs to this boot.
         session.probe_framebuffer()

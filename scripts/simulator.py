@@ -17,9 +17,10 @@ import package
 class _SimulatorCommandFailure(package.PackageError):
     """A completed nonzero command or bounded timeout, not an ownership/IO error."""
 
-    def __init__(self, message, reason, returncode=None):
+    def __init__(self, message, reason, returncode=None, *, phase=None):
         super().__init__(message)
         self.reason, self.returncode = reason, returncode
+        self.phase = phase
 
 
 def utc_now():
@@ -90,6 +91,7 @@ class SimulatorSession:
         self._creation_attempted = False
         self._delete_confirmed = False
         self._boot_attempted = False
+        self._graphics_boot = False
         self._restore_renderer = False
         self._cleanup_evidence_errors = []
         self.evidence = {"schema_version": 1, "label": label, "device_type": device_type,
@@ -132,14 +134,15 @@ class SimulatorSession:
             phase["returncode"] = result.returncode
             if result.returncode not in allowed_codes:
                 raise _SimulatorCommandFailure(
-                    f"Simulator {name} exited {result.returncode}; see its phase log", "command_failed", result.returncode)
+                    f"Simulator {name} exited {result.returncode}; see its phase log", "command_failed", result.returncode,
+                    phase=name)
             phase["status"] = "passed"
             return output
         except subprocess.TimeoutExpired as error:
             output = error.output or b""
             phase["status"] = "timed_out"
             raise _SimulatorCommandFailure(
-                f"Simulator {name} exceeded {timeout}s; see its phase log", "timed_out") from None
+                f"Simulator {name} exceeded {timeout}s; see its phase log", "timed_out", phase=name) from None
         except (package.PackageError, OSError):
             phase["status"] = "failed"
             raise
@@ -327,15 +330,78 @@ class SimulatorSession:
         self._save()
 
     def boot(self):
+        self._graphics_boot = False
+        self._boot()
+
+    def boot_for_graphics(self):
+        """Allow a timed-out bootstatus only to advance to real pixel checks.
+
+        This path is reserved for the two graphics lanes. It does not establish
+        XCTest/OS readiness for native or editor tests, nor prove a display works.
+        """
+        if self.label not in ("capture", "display-preflight"):
+            raise package.PackageError("Graphics boot is reserved for capture and display-preflight sessions")
+        self._graphics_boot = True
+        self._boot(graphics=True)
+
+    def _confirm_graphics_booted(self):
+        self._require_owned()
+        payload = self._run("graphics-owned-state", ["xcrun", "simctl", "list", "devices", "--json"],
+                            timeout=30, public_output=False)
+        try:
+            if len(payload) > 4 * 1024 ** 2:
+                raise ValueError("Inventory exceeds its parsing bound")
+            devices = json.loads(payload)["devices"]
+            if not isinstance(devices, dict) or not devices:
+                raise ValueError("Invalid devices container")
+            matches = []
+            for runtime, items in devices.items():
+                if not isinstance(runtime, str) or not isinstance(items, list):
+                    raise ValueError("Invalid runtime device list")
+                for item in items:
+                    if not isinstance(item, dict) or not isinstance(item.get("udid"), str):
+                        raise ValueError("Invalid device identity")
+                    if str(uuid.UUID(item["udid"])).upper() == self.udid:
+                        matches.append((runtime, item))
+            if (len(matches) != 1 or matches[0][0] != self.runtime
+                    or matches[0][1].get("state") != "Booted" or matches[0][1].get("isAvailable") is not True):
+                raise package.PackageError("Graphics readiness requires the unique exact owned runtime/UUID in available Booted state")
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise package.PackageError("Graphics readiness received invalid owned-device state") from error
+        return {"udid": self.udid, "runtime": self.runtime, "state": "Booted", "isAvailable": True,
+                "command_phase": "graphics-owned-state", "verified_utc": utc_now()}
+
+    def _boot(self, *, graphics=False):
         self._require_owned()
         self._boot_attempted = True
+        attempt = None
+        if graphics:
+            attempt = {"udid": self.udid, "runtime": self.runtime, "started_utc": utc_now(), "status": "starting"}
+            self.evidence.setdefault("graphics_boot_attempts", []).append(attempt)
         self.health("before-boot")
         try:
             self._run("boot", ["xcrun", "simctl", "boot", self.udid], timeout=30)
             # Separate OS startup from XCTest's execution budget; this replaces
             # the old unbounded bootstatus call, not the recorder's ready guard.
-            self._run("bootstatus", ["xcrun", "simctl", "bootstatus", self.udid, "-b"], timeout=self.boot_timeout)
+            try:
+                self._run("bootstatus", ["xcrun", "simctl", "bootstatus", self.udid, "-b"], timeout=self.boot_timeout)
+            except _SimulatorCommandFailure as error:
+                if not graphics or error.phase != "bootstatus" or error.reason != "timed_out":
+                    raise
+                attempt.update(bootstatus="timed_out", timeout_phase=error.phase)
+                self._save()
+                attempt["owned_booted_confirmation"] = self._confirm_graphics_booted()
+                print("Simulator bootstatus timed out, but the exact owned device is Booted. Requiring decoded framebuffer and recorder proof.", flush=True)
+            if attempt is not None:
+                attempt.setdefault("bootstatus", "passed")
+                attempt["status"] = "awaiting_framebuffer"
+        except (package.PackageError, OSError) as error:
+            if attempt is not None:
+                attempt.update(status="failed", error=str(error))
+            raise
         finally:
+            if attempt is not None:
+                attempt["finished_utc"] = utc_now()
             self.health("after-boot")
 
     def probe_framebuffer(self):
@@ -348,7 +414,7 @@ class SimulatorSession:
         try:
             screenshot("framebuffer", destination)
         except _SimulatorCommandFailure as error:
-            if error.reason != "timed_out":
+            if error.phase != "framebuffer" or error.reason != "timed_out":
                 raise
             # bootstatus can succeed while simctl io is unresponsive. One reboot
             # of this same fresh device is safe before recording or UI actions.
@@ -358,7 +424,11 @@ class SimulatorSession:
                 raise package.PackageError("Recovery framebuffer needs a fresh output")
             print("Simulator screenshot timed out. Rebooting the owned device once before capture.", flush=True)
             self.health("framebuffer-timeout-before-reboot")
-            self.reset_after_failure()
+            if self._graphics_boot:
+                self._shutdown("reset-shutdown")
+                self.boot_for_graphics()
+            else:
+                self.reset_after_failure()
             screenshot("framebuffer-after-reboot", destination)
         if not destination.is_file() or not 24 <= destination.stat().st_size <= 32 * 1024 ** 2:
             raise package.PackageError("Simulator did not produce a bounded framebuffer PNG")
@@ -377,6 +447,12 @@ class SimulatorSession:
         self.evidence["framebuffer"] = {"file": destination.name, "width": width, "height": height,
             "decoded_gray_range": max(pixels) - min(pixels),
             "sha256": package.digest(destination.read_bytes()), "observed_utc": utc_now()}
+        if self._graphics_boot:
+            attempt = self.evidence["graphics_boot_attempts"][-1]
+            if attempt.get("status") != "awaiting_framebuffer":
+                raise package.PackageError("Graphics framebuffer has no completed owned boot attempt")
+            attempt.update(status="framebuffer_verified", framebuffer_file=destination.name,
+                           framebuffer_sha256=self.evidence["framebuffer"]["sha256"], framebuffer_utc=utc_now())
         self._save()
         return destination
 

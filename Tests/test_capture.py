@@ -92,7 +92,7 @@ class DarkCaptureFlowTests(unittest.TestCase):
         self.session.udid = "CA1C775E-9033-4666-9B09-1E195CA035B5"
         self.session.runtime = "ios-runtime"
         self.session._owned = True
-        for name in ("release_build_server", "create", "prepare_framebuffer", "boot",
+        for name in ("release_build_server", "create", "prepare_framebuffer", "boot_for_graphics",
                      "probe_framebuffer", "cleanup", "health"):
             setattr(self.session, name, mock.Mock(side_effect=lambda *args, name=name:
                 self.trace.append(name) or (self.session.udid if name == "create" else None)))
@@ -212,9 +212,10 @@ class DarkCaptureFlowTests(unittest.TestCase):
             self.assertEqual(identity["status_bar"]["status"], "applied")
             self.crash_summary.assert_not_called()
             for before, after in zip(("create", "build", "validate", "release_build_server"),
-                                     ("build", "validate", "release_build_server", "boot")):
+                                     ("build", "validate", "release_build_server", "boot_for_graphics")):
                 self.assertLess(self.trace.index(before), self.trace.index(after))
-            self.assertLess(self.trace.index("boot"), self.trace.index("appearance-set"))
+            self.assertLess(self.trace.index("boot_for_graphics"), self.trace.index("probe_framebuffer"))
+            self.assertLess(self.trace.index("probe_framebuffer"), self.trace.index("appearance-set"))
             self.assertLess(self.trace.index("appearance-before-test"), self.trace.index("recorder"))
             self.assertLess(self.trace.index("recorder"), self.trace.index("xctest"))
             self.assertLess(self.trace.index("xctest"), self.trace.index("appearance-after-test"))
@@ -235,7 +236,7 @@ class DarkCaptureFlowTests(unittest.TestCase):
                 with self.assertRaisesRegex(capture.package.PackageError, "failed to build/emit|invalid emitted identity"):
                     self.run_take(artifacts, build_code=build_code, validation_error=validation_error)
                 self.session.create.assert_called_once()
-                self.session.boot.assert_not_called()
+                self.session.boot_for_graphics.assert_not_called()
                 self.session.cleanup.assert_called_once()
                 self.execute.assert_not_called()
                 self.assertNotIn("recorder", self.trace)
@@ -397,7 +398,8 @@ class DarkCaptureFlowTests(unittest.TestCase):
 
 class RecorderReadinessTests(unittest.TestCase):
     def test_startup_failure_cleans_owned_device_and_never_starts_recorder_or_xctest(self):
-        for failed_method, disk_failure in (("release_build_server", False), ("boot", False), ("probe_framebuffer", False), ("boot", True)):
+        for failed_method, disk_failure in (("release_build_server", False), ("boot_for_graphics", False),
+                                             ("probe_framebuffer", False), ("boot_for_graphics", True)):
             with self.subTest(phase=failed_method, disk_failure=disk_failure), tempfile.TemporaryDirectory() as temporary:
                 artifacts = Path(temporary) / "evidence"
                 artifacts.mkdir()
@@ -441,7 +443,7 @@ class RecorderReadinessTests(unittest.TestCase):
                 execute.assert_not_called()
                 if failed_method == "release_build_server":
                     session.create.assert_called_once()
-                    session.boot.assert_not_called()
+                    session.boot_for_graphics.assert_not_called()
                 session.health.assert_called_once_with("capture-failure-before-recorder-stop")
                 self.assertIn("cleanup also failed", str(failure.exception))
                 if disk_failure:

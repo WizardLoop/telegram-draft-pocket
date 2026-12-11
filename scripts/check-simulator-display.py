@@ -64,7 +64,7 @@ def check(directory, device_type, os_version):
     try:
         result["udid"] = session.create()
         session.prepare_framebuffer()
-        session.boot()
+        session.boot_for_graphics()
         session.probe_framebuffer()
         result["movie"] = record_probe(session, directory)
         screen = session.evidence["framebuffer"]
