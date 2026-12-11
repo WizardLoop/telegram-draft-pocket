@@ -248,6 +248,14 @@ def main(argv=None):
         configuration.write_text(json.dumps(config), encoding="utf-8")
         configuration.chmod(0o600)
         status["stages"][stage] = "passed"
+        if with_demo:
+            stage = "display_preflight"
+            status["stages"][stage] = "running"
+            save()
+            invoke("display-preflight", [sys.executable, ROOT / "scripts/check-simulator-display.py",
+                "--artifacts", args.artifacts / "display-preflight", "--device-type", manifest["demo"]["device_type"],
+                "--os-version", manifest["demo"]["os_version"]])
+            status["stages"][stage] = "passed"
         stage = "reconstruction"
         status["stages"][stage] = "running"
         save()

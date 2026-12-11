@@ -179,11 +179,24 @@ final class HarnessDraftPocketSelectionTests: XCTestCase {
         XCTAssertEqual(driver.viewSelection(), NSRange(location: 2, length: 0))
 
         // Affinity-only changes at the same offset must reach the actual controller in both directions.
+        // A temporary native nil range must never escape through the composer's selection callback.
+        let previousSelectionChange = driver.editor.onSelectionChange
+        var observedMissingNativeSelection = false
+        driver.editor.onSelectionChange = { [weak editor = driver.editor] in
+            if editor?.engine.selectedTextRange == nil {
+                observedMissingNativeSelection = true
+            }
+            previousSelectionChange?()
+        }
+        defer { driver.editor.onSelectionChange = previousSelectionChange }
         for affinity in [DocumentTextAffinity.downstream, .upstream, .downstream] {
             native = try XCTUnwrap(driver.editor.documentTextSelection)
             native.start.affinity = affinity
             native.end.affinity = affinity
             XCTAssertTrue(driver.editor.setDocumentTextSelection(native))
+            driver.settle(0.1)
+            XCTAssertFalse(observedMissingNativeSelection)
+            XCTAssertEqual(driver.model().plainText, "abcdef")
             let expected: UITextStorageDirection = affinity == .upstream ? .backward : .forward
             XCTAssertEqual(driver.editor.engine.selectionAffinity, expected)
             XCTAssertEqual((driver.editor.engine.selectedTextRange?.start as? IDRichTextPosition)?.affinity, expected)
@@ -210,6 +223,9 @@ final class HarnessDraftPocketSelectionTests: XCTestCase {
         XCTAssertFalse(driver.node.canRestoreInputSelection(invalidSnapshot, in: captured.content))
         driver.node.restoreInputContent(captured.content, selection: invalidSnapshot)
         XCTAssertEqual(driver.editor.documentTextSelection, before)
+        driver.insert("X")
+        driver.settle(0.2)
+        XCTAssertEqual(driver.model().plainText, "abXcdef")
     }
 
     func testLegacyRichNodeFocusedEchoUsesCanvasFirstResponder() throws {

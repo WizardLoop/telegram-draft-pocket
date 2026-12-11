@@ -3,6 +3,8 @@ import XCTest
 import UIKit
 import RichTextEditorCore
 @testable import RichTextEditorUIKit
+@testable import RichTextEngineEditor
+import RichTextInputDecUpstream
 
 final class DocumentTextSelectionTests: XCTestCase {
     private func tableDocument() -> Document {
@@ -60,5 +62,73 @@ final class DocumentTextSelectionTests: XCTestCase {
         editor.canvas.tableSelection = (BlockID("table"), .rows(0 ... 0))
         XCTAssertNil(editor.documentTextSelection)
     }
+
+    @available(iOS 18.4, *)
+    func testNativeEngineCaretAffinityAtUnchangedOffset() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 600))
+        let controller = UIViewController()
+        window.rootViewController = controller
+        let editor = RichTextEngineEditorView(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
+        controller.view.addSubview(editor)
+        window.makeKeyAndVisible()
+        defer {
+            _ = editor.resignFirstResponder()
+            window.isHidden = true
+            editor.removeFromSuperview()
+        }
+        let paragraph = BlockID("affinity-paragraph")
+        let document = Document(blocks: [.paragraph(ParagraphBlock(id: paragraph, runs: [TextRun(text: "abcdef")]))])
+        editor.document = document
+        _ = editor.update(size: editor.bounds.size, insets: .zero, contentMargins: .zero, scrollIndicatorInsets: .zero)
+        controller.view.layoutIfNeeded()
+        XCTAssertTrue(editor.becomeFirstResponder())
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+
+        let position = try XCTUnwrap(editor.engine.position(from: editor.engine.beginningOfDocument, offset: 2))
+        editor.engine.selectedTextRange = try XCTUnwrap(editor.engine.textRange(from: position, to: position))
+        var selection = try XCTUnwrap(editor.documentTextSelection)
+        var observedMissingNativeSelection = false
+        editor.onSelectionChange = { [weak editor] in
+            if editor?.engine.selectedTextRange == nil { observedMissingNativeSelection = true }
+        }
+        // The offsets stay fixed. This detects a native controller ignoring an equal range whose
+        // endpoints carry a different affinity, and the unsupported optional UIKit setter crash.
+        for affinity in [DocumentTextAffinity.upstream, .downstream, .upstream] {
+            selection.start.affinity = affinity
+            selection.end.affinity = affinity
+            XCTAssertTrue(editor.setDocumentTextSelection(selection))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            let expected: UITextStorageDirection = affinity == .upstream ? .backward : .forward
+            let actualRange = try XCTUnwrap(editor.engine.selectedTextRange)
+            XCTAssertEqual(editor.engine.selectionAffinity, expected)
+            XCTAssertEqual(try XCTUnwrap(actualRange.start as? IDRichTextPosition).affinity, expected)
+            XCTAssertEqual(try XCTUnwrap(actualRange.end as? IDRichTextPosition).affinity, expected)
+            XCTAssertEqual(editor.engine.offset(from: editor.engine.beginningOfDocument, to: actualRange.start), 2)
+            XCTAssertEqual(editor.engine.offset(from: editor.engine.beginningOfDocument, to: actualRange.end), 2)
+            XCTAssertEqual(editor.documentTextSelection, selection)
+            XCTAssertFalse(observedMissingNativeSelection)
+            XCTAssertEqual(editor.document.runs(for: .paragraph(paragraph))?.map(\.text).joined(), "abcdef")
+        }
+
+        // A contradictory caret is refused before mutation, retaining the actual upstream endpoint.
+        var invalid = selection
+        invalid.end.affinity = .downstream
+        XCTAssertFalse(editor.setDocumentTextSelection(invalid))
+        XCTAssertEqual(editor.documentTextSelection, selection)
+        XCTAssertEqual(editor.engine.selectionAffinity, .backward)
+
+        _ = editor.resignFirstResponder()
+        editor.document = Document(blocks: [.paragraph(ParagraphBlock(id: BlockID("other"), runs: [TextRun(text: "other")]))])
+        editor.document = document
+        XCTAssertTrue(editor.setDocumentTextSelection(selection))
+        XCTAssertTrue(editor.becomeFirstResponder())
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(editor.documentTextSelection, selection)
+        XCTAssertEqual(editor.engine.selectionAffinity, .backward)
+        editor.engine.insertText("X")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(editor.document.runs(for: .paragraph(paragraph))?.map(\.text).joined(), "abXcdef")
+    }
+
 }
 #endif

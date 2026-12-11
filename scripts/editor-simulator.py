@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manual, credential-free iOS lane for the three legacy editor selection tests."""
+"""Manual, credential-free iOS lane for native legacy and engine selection checks."""
 
 import argparse
 import datetime
@@ -23,6 +23,7 @@ EDITOR = "submodules/TelegramUI/Components/RichTextEditor"
 LOCAL_DEPENDENCY = "submodules/MosaicLayout"
 FILTER = "RichTextEditorUIKitTests/DocumentTextSelectionTests"
 EXPECTED_METHODS = {
+    "testNativeEngineCaretAffinityAtUnchangedOffset",
     "testNativeLegacyCellCaretRestoresAndTypesInTheSameCell",
     "testReversedNativeLegacyRangeKeepsBothEndpoints",
     "testInvalidOffsetDoesNotMoveNativeSelection",
@@ -173,9 +174,9 @@ def verify_local_dependencies(checkout, base):
     return {"manifest_sha256": hashes, "remote_dependencies": [], "submodules_required": False}
 
 
-def verify_three_cases(cases, root, raw_log):
-    if not isinstance(cases, list) or len(cases) != 3:
-        raise package.PackageError("Native result must contain exactly the three requested UIKit cases")
+def verify_editor_cases(cases, root, raw_log):
+    if not isinstance(cases, list) or len(cases) != len(EXPECTED_METHODS):
+        raise package.PackageError("Native result must contain the exact set of requested UIKit cases")
     seen = set()
     for case in cases:
         match = re.search(r"(?:^|/)(?:RichTextEditorUIKitTests\.)?DocumentTextSelectionTests/([A-Za-z0-9_]+)(?:\(\))?$",
@@ -232,7 +233,7 @@ def native_evidence(bundle, artifacts, raw_log):
     proof = {"schema_version": 1, "test_filter": FILTER, "cases": cases, "native_references": references,
              "verified_utc": now(), "status": "unverified"}
     try:
-        verify_three_cases(cases, root, raw_log)
+        verify_editor_cases(cases, root, raw_log)
         proof["status"] = "passed"
     finally:
         (artifacts / "native-cases.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")

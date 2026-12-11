@@ -2,13 +2,13 @@
 
 Put an unfinished Telegram iOS message aside, answer a quick question, and return to the draft.
 
-**Implementation draft.** Latest [Mac run 44638214964](https://github.com/WizardLoop/telegram-draft-pocket/actions/runs/44638214964), at `630ab5a`, stopped in portable preflight before building or running the app. A process-exit monitoring race has a narrow correction awaiting Mac validation. The last actual story, at `7321a967`, typed the reminder but did not finish its first Put Aside. The source remains in [Draft PR #1](https://github.com/WizardLoop/telegram-draft-pocket/pull/1) on [`feature/draft-pocket`](https://github.com/WizardLoop/telegram-draft-pocket/tree/feature/draft-pocket), pending review into `main`.
+**Implementation draft.** Latest [Mac run 44639922191](https://github.com/WizardLoop/telegram-draft-pocket/actions/runs/44639922191), at `b114fc4d`, built the app but failed validation: 58/65 native cases passed, five failed and two lacked completed outcomes. Capture stopped at the framebuffer check before recording or story XCTest. The last actual story, at `7321a967`, still did not finish its first Put Aside. The source remains in [Draft PR #1](https://github.com/WizardLoop/telegram-draft-pocket/pull/1) on [`feature/draft-pocket`](https://github.com/WizardLoop/telegram-draft-pocket/tree/feature/draft-pocket), pending review into `main`.
 
 ## Demo
 
 No completed story video or poster is available. The original failed-run movie and its frame measurements are preserved as diagnostic evidence; they do not demonstrate the requested interaction. [Capture status](Media/README.md) and [handoff](docs/DOT_HANDOFF.md) identify the remaining work. This repository does not include a mock chat or fabricated capture.
 
-The external private-runner directories and operation diagnostics passed Linux reconstruction, but their Mac UI retry was blocked by preflight. They do not establish a repaired Put Aside. The bounded local watcher successfully preserved this latest failure archive and original job log; no new movie or native result was produced.
+The latest job log is preserved, but its uploaded archive was not recovered before expiry; no new movie is available. Follow-up work addresses the unsupported native affinity setter, asynchronous test-fixture cleanup and another legal empty runner-result array. These corrections have no completed Mac validation and do not establish a repaired Put Aside.
 
 ## The interaction
 
@@ -22,7 +22,7 @@ You are writing a long formatted message when a quick question arrives. Open Dra
 - Native composer entry and list, local English/Hebrew strings, accessibility labels, theme and Reduce Motion handling.
 - Durable media archives, transactional owners for cards/Undo/active drafts/pending messages, and explicit recovery of interrupted composer sends; byte-retention and lifecycle cases passed at `a940306`.
 
-Media transfers require complete, verified resource bytes before the composer can be cleared. Missing or unsupported resources are refused. Earlier revision `a940306` passed 64/65 native cases, including all media tests; one hosted affinity case failed. Its correction has not completed that regression. Three legacy UIKit cases passed separately. The full-client story and visual QA remain outstanding. See [test evidence](docs/TESTING.md) and [limitations](docs/LIMITATIONS.md).
+Media transfers require complete, verified resource bytes before the composer can be cleared. Missing or unsupported resources are refused. Earlier revision `a940306` passed 64/65 native cases, including all media tests; one hosted affinity case failed. The later affinity correction failed at `b114fc4d` because UIKit does not implement the forwarded setter; replacement work remains unvalidated. Three legacy UIKit cases passed separately. The full-client story and visual QA remain outstanding. See [test evidence](docs/TESTING.md) and [limitations](docs/LIMITATIONS.md).
 
 Pocket cards remain on this device; the active draft uses Telegram's existing synchronization. No server API or Pocket cloud sync is added. Secret Chats, sent-message editing, unfinished recordings and independent forms are excluded.
 
@@ -60,7 +60,7 @@ bash scripts/test.sh --native --checkout "/path/to/new/telegram-ios" \
 
 This is not a credential-free one-command app build. Packaging checks can run on Windows/Linux; iOS validation requires the pinned Apple toolchain. [Manual GitHub Actions instructions](docs/CI.md) cover the compatible standard `xcode-27` runner, owner configuration, real failure artifacts and capture blockers. No paid Mac service is used.
 
-The separate manual `editor` lane runs the three legacy UIKit selection cases without Telegram credentials or a full-client build. Its native results are reported independently from the five Bazel targets and the full-client demo.
+The separate manual `editor` lane runs three legacy UIKit selection cases and a same-offset engine caret-affinity check without Telegram credentials or a full-client build. Its native results are reported independently from the five Bazel targets and the full-client demo.
 
 ## Documentation
 

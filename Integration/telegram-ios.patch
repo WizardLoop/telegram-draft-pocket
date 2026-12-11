@@ -2006,31 +2006,131 @@ index 1f8b01ee472b353933b8a478fd96333fbbaa647d..354d8eb687c838597b12643dc4b648e2
      func composerCaretRect() -> CGRect?
      var isEditorFirstResponder: Bool { get }
      func resignEditorFirstResponder() -> Bool
+diff --git a/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecObjC/Kernel/IDUIKitInputControllerCapability.m b/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecObjC/Kernel/IDUIKitInputControllerCapability.m
+index 9fcc42d0df221cc872679c1c97e757e17b9d53d0..eb926590da296e02956847e47bdd118fd47e558f 100644
+--- a/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecObjC/Kernel/IDUIKitInputControllerCapability.m
++++ b/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecObjC/Kernel/IDUIKitInputControllerCapability.m
+@@ -465,10 +465,6 @@ IDUIKitInputMemberNamed(
+         controller, NSSelectorFromString(@"selectionAffinity"));
+ }
+ 
+-- (void)setSelectionAffinity:(UITextStorageDirection)selectionAffinity {
+-    [self activeController].selectionAffinity = selectionAffinity;
+-}
+-
+ - (NSDictionary<NSAttributedStringKey, id> *)typingAttributes {
+     if (![self hasValidatedCapability:
+             IDUIKitBehaviorCapabilityTypingAttributes]) {
 diff --git a/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/TextView/IDBlockTextView+TextInput.m b/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/TextView/IDBlockTextView+TextInput.m
-index 71ffd694b49445744ec4c9c996d64b7bf76f1cd8..a3b40ba9caceb5312c2a550b122fcb0c49cac2db 100644
+index 71ffd694b49445744ec4c9c996d64b7bf76f1cd8..4831a18fb429a3d1fd96e8730ce23946c1f43c2e 100644
 --- a/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/TextView/IDBlockTextView+TextInput.m
 +++ b/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/TextView/IDBlockTextView+TextInput.m
-@@ -527,6 +527,10 @@
+@@ -9,6 +9,8 @@
+ #import "IDPrivateUIKit.h"
+ #import "IDRichTextLayoutControllerInternal.h"
+ #import "IDRichTextSelectionRect.h"
++#import "IDRichTextPosition.h"
++#import "TGRichTextInputDecExceptionGuard.h"
+ #import "IDUIKitInputControllerCapability.h"
+ #import "IDUIKitInteractionCapability.h"
+ #import "IDCanonicalTextStorageAdapterInternal.h"
+@@ -527,6 +529,74 @@
      return self.id_behaviorInput.selectionAffinity;
  }
  
-+- (void)setSelectionAffinity:(UITextStorageDirection)selectionAffinity {
-+    self.id_behaviorInput.selectionAffinity = selectionAffinity;
++- (IDRichTextSelectionReplacementResult)replaceSelectedTextRangePreservingAffinity:(UITextRange *)range {
++    if (range != nil &&
++        (![range.start isKindOfClass:IDRichTextPosition.class] ||
++         ![range.end isKindOfClass:IDRichTextPosition.class])) {
++        return IDRichTextSelectionReplacementResultRefused;
++    }
++    if (range.isEmpty &&
++        ((IDRichTextPosition *)range.start).affinity !=
++            ((IDRichTextPosition *)range.end).affinity) {
++        return IDRichTextSelectionReplacementResultRefused;
++    }
++
++    BOOL (^matches)(UITextRange *, UITextRange *, UITextStorageDirection) =
++        ^BOOL(UITextRange *actual, UITextRange *expected, UITextStorageDirection affinity) {
++        if (actual == nil || expected == nil) return actual == expected;
++        if (![actual.start isKindOfClass:IDRichTextPosition.class] ||
++            ![actual.end isKindOfClass:IDRichTextPosition.class] ||
++            ![actual isEqual:expected]) return NO;
++        return ((IDRichTextPosition *)actual.start).affinity ==
++                   ((IDRichTextPosition *)expected.start).affinity &&
++               ((IDRichTextPosition *)actual.end).affinity ==
++                   ((IDRichTextPosition *)expected.end).affinity &&
++               (!actual.isEmpty || self.selectionAffinity == affinity);
++    };
++    __block UITextRange *previousRange = nil;
++    __block UITextStorageDirection previousAffinity = UITextStorageDirectionForward;
++    if (!TGRichTextInputDecPerform(^{
++        previousRange = self.selectedTextRange;
++        previousAffinity = self.selectionAffinity;
++    }, NULL)) return IDRichTextSelectionReplacementResultRefused;
++
++    UITextStorageDirection requestedAffinity = range == nil
++        ? previousAffinity : ((IDRichTextPosition *)range.start).affinity;
++    __block BOOL applied = NO;
++    BOOL completed = TGRichTextInputDecPerform(^{
++        if (matches(previousRange, range, requestedAffinity)) {
++            applied = YES;
++            return;
++        }
++        // Native range equality deliberately ignores visual affinity. Break only that equal-range
++        // assignment, using UITextInput's nullable selection, so the controller receives real new
++        // endpoints. Hide this intermediate state; the final assignment keeps its normal callback.
++        if (previousRange != nil && [previousRange isEqual:range]) {
++            [self.id_behaviorInput performWhileSuppressingDelegateNotifications:^{
++                self.selectedTextRange = nil;
++            }];
++        }
++        self.selectedTextRange = range;
++        applied = matches(self.selectedTextRange, range, requestedAffinity);
++    }, NULL);
++    if (completed && applied) return IDRichTextSelectionReplacementResultApplied;
++
++    // Never manufacture a successful readback. Restore the saved native range after a rejected
++    // assignment without calling the optional setSelectionAffinity: selector on UIKit's controller.
++    __block BOOL restored = NO;
++    BOOL rollbackCompleted = TGRichTextInputDecPerform(^{
++        [self.id_behaviorInput performWhileSuppressingDelegateNotifications:^{
++            self.selectedTextRange = nil;
++        }];
++        self.selectedTextRange = previousRange;
++        restored = matches(self.selectedTextRange, previousRange, previousAffinity)
++            && self.selectionAffinity == previousAffinity;
++    }, NULL);
++    return rollbackCompleted && restored
++        ? IDRichTextSelectionReplacementResultRefused
++        : IDRichTextSelectionReplacementResultRollbackFailed;
 +}
 +
  - (BOOL)canPerformAction:(SEL)action withSender:(id)sender {
      UITextRange *selection = self.selectedTextRange;
      BOOL hasSelection = selection != nil && !selection.empty;
 diff --git a/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/include/IDBlockTextView.h b/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/include/IDBlockTextView.h
-index 1da725bea45706056ec0e6844b32223bc0710689..ba6dffaf664b61fab9b72143e836a1a0c45a9a33 100644
+index 1da725bea45706056ec0e6844b32223bc0710689..23635fc045648712802c59023b51cac62dad6470 100644
 --- a/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/include/IDBlockTextView.h
 +++ b/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/include/IDBlockTextView.h
-@@ -261,6 +261,8 @@ API_AVAILABLE(ios(18.4))
+@@ -259,8 +259,20 @@ API_AVAILABLE(ios(18.4))
  
+ @end
+ 
++typedef NS_ENUM(NSUInteger, IDRichTextSelectionReplacementResult) {
++    IDRichTextSelectionReplacementResultApplied,
++    IDRichTextSelectionReplacementResultRefused,
++    IDRichTextSelectionReplacementResultRollbackFailed,
++};
++
  API_AVAILABLE(ios(18.4))
  @interface IDBlockTextView (TextInputConformance) <UITextInput>
-+/// The controller keeps caret affinity separately from an assigned text range.
-+@property(nonatomic) UITextStorageDirection selectionAffinity;
++/// Read from the actual input controller; its optional affinity setter is not implemented on every OS.
++@property(nonatomic, readonly) UITextStorageDirection selectionAffinity;
++/// Replaces a native range, including affinity-only changes at identical offsets. Refused means the
++/// prior native range and scalar affinity were verified after rollback; RollbackFailed makes no such
++/// guarantee. Applied requires actual controller readback. No synthetic selection is kept.
++- (IDRichTextSelectionReplacementResult)replaceSelectedTextRangePreservingAffinity:(nullable UITextRange *)range;
  @end
  
  NS_ASSUME_NONNULL_END

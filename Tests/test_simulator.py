@@ -293,6 +293,7 @@ class SimulatorSessionTests(unittest.TestCase):
                 self.assertEqual(self.session.evidence["phases"][-1]["status"], "timed_out" if timeout else "failed")
                 self.session.probe_framebuffer()
                 self.assertEqual(self.session.evidence["framebuffer"]["decoded_gray_range"], 255)
+                (self.session.artifacts / "simulator-framebuffer.png").unlink()
 
     def test_cosmetic_status_bar_never_swallows_ownership_or_evidence_errors(self):
         with self.assertRaisesRegex(package.PackageError, "No Simulator"):
@@ -458,10 +459,43 @@ class SimulatorSessionTests(unittest.TestCase):
         self.session.cleanup()
         self.assertEqual(self.policy, "none")
 
+    def test_framebuffer_timeout_reboots_only_owned_device_and_requires_fresh_pixels(self):
+        self.session.create()
+        self.session.boot()
+        def command(args, **kwargs):
+            if args[-1].endswith("simulator-framebuffer.png"):
+                Path(args[-1]).write_bytes(b"partial")
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+            return self.command(args, **kwargs)
+        self.run.side_effect = command
+        image = self.session.probe_framebuffer()
+        self.assertEqual(image.name, "simulator-framebuffer-after-reboot.png")
+        self.assertEqual((image.parent / "simulator-framebuffer.png").read_bytes(), b"partial")
+        self.assertEqual(sum(c[:4] == ["xcrun", "simctl", "shutdown", self.udid] for c in self.commands), 1)
+        self.assertEqual(self.session.evidence["framebuffer"]["file"], image.name)
+        self.session.cleanup()
+
+    def test_second_screenshot_timeout_fails_without_third_attempt(self):
+        self.session.create()
+        self.session.boot()
+        shots = []
+        def command(args, **kwargs):
+            if args[:3] == ["xcrun", "simctl", "io"]:
+                shots.append(args[3])
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+            return self.command(args, **kwargs)
+        self.run.side_effect = command
+        with self.assertRaisesRegex(package.PackageError, "framebuffer-after-reboot exceeded"):
+            self.session.probe_framebuffer()
+        self.assertEqual(shots, [self.udid, self.udid])
+        self.assertNotIn("framebuffer", self.session.evidence)
+        self.session.cleanup()
+
     def test_framebuffer_requires_decoded_nonblank_pixels(self):
         self.session.create()
         self.session.probe_framebuffer()
         self.assertEqual(self.session.evidence["framebuffer"]["decoded_gray_range"], 255)
+        (self.session.artifacts / "simulator-framebuffer.png").unlink()
         def command(args, **kwargs):
             if args[0] == "ffmpeg":
                 return subprocess.CompletedProcess(args, 0, stdout=bytes(256))

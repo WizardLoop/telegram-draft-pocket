@@ -21,15 +21,21 @@ bash scripts/check-integration.sh "/path/to/new/verification-tree" --reference "
 
 ## Export
 
-Develop in a separate local branch at the pinned base. Keep integration edits unstaged and list every intended new/modified path in `export-paths.json`:
+Develop in a separate local branch at the pinned base. Keep integration edits unstaged and list every intended new/modified path in `export-paths.json`. The current package has a sealed demo, so re-export the feature with explicit demo invalidation:
 
 ```sh
-bash scripts/export-feature.sh "/path/to/development-tree" --paths Integration/export-paths.json
+bash scripts/export-feature.sh "/path/to/development-tree" --paths Integration/export-paths.json --invalidate-demo
 ```
 
 Export checks the complete modified/untracked inventory against that allowlist, includes listed untracked sources, and refuses extra changes. It produces the overlay, patch, and manifest from the real development files. Do not edit the patch manually. Use LF line endings (`core.autocrlf=false`) in integration trees. Compare the reconstructed tree with the development tree after every export.
 
-After a demo has been sealed, a feature change requires explicit `export --invalidate-demo`. This invalidates only the generated demo manifest state and retains the authored fixture files and patch. Review any changed demo input, run `export-demo` again, and repeat clean reconstruction; stale demo hashes cannot be reused. On Windows, enable the repository-local `core.longpaths` option before creating a deep checkout path.
+`--invalidate-demo` invalidates only the generated demo manifest state and retains the authored fixture files and patch. Review and refresh any changed demo input, then reseal against the exact feature development tree:
+
+```sh
+python3 scripts/package.py export-demo --reference "/path/to/development-tree"
+```
+
+Repeat clean reconstruction with `--with-demo`; stale demo hashes cannot be reused. On Windows, enable the repository-local `core.longpaths` option before creating a deep checkout path.
 
 ## Module boundaries
 

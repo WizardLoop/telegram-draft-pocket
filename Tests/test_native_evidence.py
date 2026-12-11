@@ -79,8 +79,8 @@ class NativeEvidenceTests(unittest.TestCase):
     def assert_incomplete(self, review):
         self.assertFalse(review["complete_native_case_evidence"])
 
-    def test_current_hash_verified_inventory_has_exact_65_cases(self):
-        self.assertEqual(len(self.expected), 65)
+    def test_current_hash_verified_inventory_has_exact_66_cases(self):
+        self.assertEqual(len(self.expected), 66)
         self.assertEqual({item["class"] for item in self.inventory["source_identity"]},
                          {item[1] for item in evidence.SOURCES})
         self.assertEqual(len(self.inventory["source_identity"]), 6)
@@ -89,7 +89,7 @@ class NativeEvidenceTests(unittest.TestCase):
     def test_all_real_classes_with_synthetic_complete_log_pass(self):
         review = self.review()
         self.assertTrue(review["complete_native_case_evidence"], review)
-        self.assertEqual(review["passed_count"], 65)
+        self.assertEqual(review["passed_count"], 66)
         self.assertEqual(review["missing"], [])
         self.assertEqual(review["evidence_errors"], [])
         self.assertEqual(review["native_log_sha256"], evidence.digest(self.log.read_bytes()))
@@ -106,7 +106,7 @@ class NativeEvidenceTests(unittest.TestCase):
         review = self.review()
         self.assert_incomplete(review)
         self.assertEqual(review["passed_count"], 0)
-        self.assertEqual(len(review["missing"]), 65)
+        self.assertEqual(len(review["missing"]), 66)
 
     def test_missing_one_case_is_incomplete_even_when_all_targets_pass(self):
         missing = next(iter(self.expected))
@@ -114,7 +114,7 @@ class NativeEvidenceTests(unittest.TestCase):
         review = self.review()
         self.assert_incomplete(review)
         self.assertEqual(review["missing"], [missing])
-        self.assertEqual(review["passed_count"], 64)
+        self.assertEqual(review["passed_count"], 65)
 
     def test_wrong_class_is_unexpected_and_does_not_satisfy_original(self):
         case = next(iter(self.expected))
@@ -198,7 +198,7 @@ class NativeEvidenceTests(unittest.TestCase):
                          "Native test target FAILED: " + label + " [test]: runner exited 1")
         review = self.review()
         self.assert_incomplete(review)
-        self.assertEqual(review["passed_count"], 65)
+        self.assertEqual(review["passed_count"], 66)
         self.assertEqual(review["observed_target_completions"][target][0]["result"], "failed")
         self.assertTrue(any("contradicts target results" in error for error in review["evidence_errors"]))
 

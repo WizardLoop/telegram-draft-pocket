@@ -58,6 +58,23 @@ def select_simulator(runtime_info, device_info, device_type, os_version):
     return runtime, device
 
 
+def wait_for_recorder(recorder, log_path, timeout=30):
+    """Require the native ready message, including output without a newline."""
+    deadline = time.monotonic() + timeout
+    while True:
+        code = recorder.poll()
+        if code is not None:
+            raise package.PackageError(f"Simulator recorder exited {code} before readiness; see capture-recorder.log")
+        with log_path.open("rb") as log:
+            output = log.read(1024 * 1024)
+        if b"Recording started" in output:
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise package.PackageError("Simulator recording did not report ready; XCTest was not started")
+        time.sleep(min(0.1, remaining))
+
+
 class SimulatorSession:
     def __init__(self, artifacts, device_type="iPhone 17", os_version="27.0", label="native", boot_timeout=300):
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", label):
@@ -324,10 +341,29 @@ class SimulatorSession:
     def probe_framebuffer(self):
         self._require_owned()
         destination = self.artifacts / "simulator-framebuffer.png"
-        self._run("framebuffer", ["xcrun", "simctl", "io", self.udid, "screenshot", "--type=png", destination], timeout=30)
+        if destination.exists():
+            raise package.PackageError("Framebuffer probe needs a fresh output")
+        def screenshot(name, path):
+            self._run(name, ["xcrun", "simctl", "io", self.udid, "screenshot", "--type=png", path], timeout=30)
+        try:
+            screenshot("framebuffer", destination)
+        except _SimulatorCommandFailure as error:
+            if error.reason != "timed_out":
+                raise
+            # bootstatus can succeed while simctl io is unresponsive. One reboot
+            # of this same fresh device is safe before recording or UI actions.
+            # Never accept a partial file from the timed-out simctl process.
+            destination = self.artifacts / "simulator-framebuffer-after-reboot.png"
+            if destination.exists():
+                raise package.PackageError("Recovery framebuffer needs a fresh output")
+            print("Simulator screenshot timed out. Rebooting the owned device once before capture.", flush=True)
+            self.health("framebuffer-timeout-before-reboot")
+            self.reset_after_failure()
+            screenshot("framebuffer-after-reboot", destination)
         if not destination.is_file() or not 24 <= destination.stat().st_size <= 32 * 1024 ** 2:
             raise package.PackageError("Simulator did not produce a bounded framebuffer PNG")
-        header = destination.read_bytes()[:24]
+        with destination.open("rb") as stream:
+            header = stream.read(24)
         if header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
             raise package.PackageError("Simulator framebuffer has no valid PNG header")
         width, height = int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")

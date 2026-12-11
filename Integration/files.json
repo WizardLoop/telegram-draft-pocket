@@ -7,7 +7,7 @@
         "action": "copy",
         "source": "Tests/ComposerHarness/Tests/HarnessDraftPocketSelectionTests.swift",
         "target": "Tests/ComposerHarness/Tests/HarnessDraftPocketSelectionTests.swift",
-        "sha256": "7b979101d30baa87efaa6987b63b94d28a83eccf61d8e37325701a8a479b68e2"
+        "sha256": "d82ce0a7c2d9a0ea7ffa1184b28820c828ca89bd52ba33bf4ecc30ac8d3167dd"
       },
       {
         "action": "copy",
@@ -37,7 +37,7 @@
         "action": "copy",
         "source": "submodules/Postbox/Tests/MediaBoxDraftRetentionTests.swift",
         "target": "submodules/Postbox/Tests/MediaBoxDraftRetentionTests.swift",
-        "sha256": "da2e5048e9ca51c11712d803a9dfd499beb001890199c8275a21d1c394dda7e3"
+        "sha256": "c28cdca31d8059ad4a9ceec97058fd28d06d8304746d710395081d98fc0c785f"
       },
       {
         "action": "copy",
@@ -109,13 +109,13 @@
         "action": "copy",
         "source": "submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextEngineEditor/RichTextEngineEditorView+DocumentSelection.swift",
         "target": "submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextEngineEditor/RichTextEngineEditorView+DocumentSelection.swift",
-        "sha256": "852ea4469cd4cf38d3e53b6247c97815048ac0195577d64a8d096455c0d99ab1"
+        "sha256": "b2f036d6a0a026b648a047ae32055417af64db9c4c635a2e4d1099ee2203fdab"
       },
       {
         "action": "copy",
         "source": "submodules/TelegramUI/Components/RichTextEditor/Tests/RichTextEditorUIKitTests/DocumentTextSelectionTests.swift",
         "target": "submodules/TelegramUI/Components/RichTextEditor/Tests/RichTextEditorUIKitTests/DocumentTextSelectionTests.swift",
-        "sha256": "ff1a412f5a76e7be105f99e54924002ad07a0e2b4c4b0d5dde56bd067ed3b07b"
+        "sha256": "e806319b546a07754ce7e4870fda6913b7eacc275bbebf21232ba3ed1e74f464"
       },
       {
         "action": "copy",
@@ -132,7 +132,7 @@
     ],
     "patch": {
       "source": "Integration/telegram-ios.patch",
-      "sha256": "1ac406dd8610fb4e8c9eeb150856ac1302165a048cfcbed538131bf3c3098c16",
+      "sha256": "222542e15c7b6f48dc5d1624ff1333b54261f9003bd7026250a9f07ec5af901d",
       "files": [
         {
           "action": "modify",
@@ -322,15 +322,21 @@
         },
         {
           "action": "modify",
+          "target": "submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecObjC/Kernel/IDUIKitInputControllerCapability.m",
+          "before_sha256": "7a03b81948149a84a2fd745de39487f121e185334b35e95e95826f7c14003c7b",
+          "after_sha256": "0eb7833569c5accb1105b1de39a54b6af18988dbc4c2c1b1b48e0c63c5c365a6"
+        },
+        {
+          "action": "modify",
           "target": "submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/TextView/IDBlockTextView+TextInput.m",
           "before_sha256": "0f8a4dd19ae64eb6fdbf2c686f651788eb001df6ad038db88c0b3e905cf5ab8f",
-          "after_sha256": "65921bf309cd5f4eae3744f4da38c82af93b90c8923ca0007ac437fa5ed4c34e"
+          "after_sha256": "5f5d8ae2b896846953af2881b93faebcbda644b4ccaf586fc171af02896b8f80"
         },
         {
           "action": "modify",
           "target": "submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/include/IDBlockTextView.h",
           "before_sha256": "0db3fd93a9c3c29b264a01d883f3e7b5ee5458ff98bb51f3603cfcb440780417",
-          "after_sha256": "525d7a63efa8fce51da914fa873168e9ed4756396634156dccdf4093f410deb0"
+          "after_sha256": "795d94be3851d47c7b3d728c64383c3912f2210154547a9e500abd390771ede9"
         },
         {
           "action": "modify",
@@ -366,7 +372,7 @@
         "action": "copy",
         "source": "Demo/Overlay/build-system/draft-pocket-xctestrunner.patch",
         "target": "build-system/draft-pocket-xctestrunner.patch",
-        "sha256": "da9dda1ce743b6511f04126c3c4dddd75945ea86bf9ab145aaa603e6fb63511d"
+        "sha256": "1f853fc1a339c880b0d71865e6ac7b482ef26ed3d9f9f17efed302fc8edf3add"
       },
       {
         "action": "copy",

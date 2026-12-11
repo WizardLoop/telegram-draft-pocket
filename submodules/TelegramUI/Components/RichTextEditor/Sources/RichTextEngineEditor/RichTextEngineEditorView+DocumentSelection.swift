@@ -51,14 +51,14 @@ extension RichTextEngineEditorView {
             return false
         }
         let previousRange = engine.selectedTextRange
-        let previousAffinity = engine.selectionAffinity
         let previousStructuralSelection = tableStructuralSelection
         tableStructuralSelection = nil
-        engine.selectedTextRange = nativeRange
-        if isCollapsed, let affinity = selection.start.affinity ?? selection.end.affinity {
-            // UIKit's controller can retain its previous affinity when the offsets are unchanged.
-            // Supplying positions with the desired affinity alone does not update that state.
-            engine.selectionAffinity = affinity == .upstream ? .backward : .forward
+        let result = engine.replaceSelectedTextRangePreservingAffinity(nativeRange)
+        guard result == .applied else {
+            if result == .refused {
+                tableStructuralSelection = previousStructuralSelection
+            }
+            return false
         }
         func matches(_ actual: DocumentTextPosition, _ expected: DocumentTextPosition) -> Bool {
             return actual.ref == expected.ref && actual.offset == expected.offset
@@ -66,10 +66,10 @@ extension RichTextEngineEditorView {
         }
         guard let actual = documentTextSelection,
               matches(actual.start, selection.start), matches(actual.end, selection.end) else {
-            // A rejected restore must leave the current caret/selection intact.
-            engine.selectedTextRange = previousRange
-            engine.selectionAffinity = previousAffinity
-            tableStructuralSelection = previousStructuralSelection
+            // Only reinstate the structural marker when the prior native selection was restored.
+            if engine.replaceSelectedTextRangePreservingAffinity(previousRange) == .applied {
+                tableStructuralSelection = previousStructuralSelection
+            }
             return false
         }
         return true

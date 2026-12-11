@@ -361,6 +361,8 @@ class SimulatorFlowTests(unittest.TestCase):
             self.assertIs(kwargs["start_new_session"], True)
             script = Path(command[1]).name
             name = "capture" if script == "capture-demo.py" else "native-case-review" if script == "native_evidence.py" else command[2]
+            if script == "check-simulator-display.py":
+                name = "display-preflight"
             if name == "test":
                 name = "native-tests" if "--native" in command else "portable-tests"
             if name in ("build", "capture", "native-tests"):
@@ -465,7 +467,7 @@ class SimulatorFlowTests(unittest.TestCase):
     def test_native_failure_preserves_completed_capture_and_exit_stays_failed(self):
         code, status, artifacts, visited = self.attempt({"native-tests": 1})
         self.assertEqual(code, 1)
-        self.assertEqual(visited, ["portable-tests", "bootstrap", "check", "build", "capture", "native-tests", "native-case-review"])
+        self.assertEqual(visited, ["portable-tests", "display-preflight", "bootstrap", "check", "build", "capture", "native-tests", "native-case-review"])
         self.assertEqual(status["stages"]["portable_tests"], "passed")
         self.assertEqual(status["stages"]["build"], "passed")
         self.assertEqual(status["stages"]["native_tests"], "failed")
@@ -490,7 +492,7 @@ class SimulatorFlowTests(unittest.TestCase):
     def test_capture_failure_still_runs_native_tests(self):
         code, status, artifacts, visited = self.attempt({"capture": 1})
         self.assertEqual(code, 1)
-        self.assertEqual(visited, ["portable-tests", "bootstrap", "check", "build", "capture", "native-tests", "native-case-review"])
+        self.assertEqual(visited, ["portable-tests", "display-preflight", "bootstrap", "check", "build", "capture", "native-tests", "native-case-review"])
         self.assertEqual(status["stages"]["capture"], "failed")
         self.assertEqual(status["stages"]["native_tests"], "passed")
         self.assertEqual(set(status["failures"]), {"capture"})
@@ -543,10 +545,18 @@ class SimulatorFlowTests(unittest.TestCase):
         self.assertEqual(status["stages"]["native_tests"], "passed")
         self.assertEqual(visited[-2:], ["native-tests", "native-case-review"])
 
+    def test_failed_display_preflight_prevents_expensive_build_and_does_not_claim_capture(self):
+        code, status, _, visited = self.attempt({"display-preflight": 1})
+        self.assertEqual(code, 1)
+        self.assertEqual(visited, ["portable-tests", "display-preflight"])
+        self.assertEqual(status["stages"]["display_preflight"], "failed")
+        for stage in ("reconstruction", "build", "capture", "native_tests"):
+            self.assertEqual(status["stages"][stage], "not_run")
+
     def test_failed_app_build_prevents_tests_and_capture(self):
         code, status, _, visited = self.attempt({"build": 1})
         self.assertEqual(code, 1)
-        self.assertEqual(visited, ["portable-tests", "bootstrap", "check", "build"])
+        self.assertEqual(visited, ["portable-tests", "display-preflight", "bootstrap", "check", "build"])
         self.assertEqual(status["stages"]["native_tests"], "not_run")
         self.assertEqual(status["stages"]["capture"], "not_run")
         self.assertEqual(set(status["failures"]), {"build"})
@@ -574,7 +584,7 @@ class SimulatorFlowTests(unittest.TestCase):
         self.assertTrue(all(value == "passed" for value in status["stages"].values()))
         self.assertNotIn("failures", status)
         self.assertFalse((artifacts / "failure.txt").exists())
-        self.assertEqual(visited, ["portable-tests", "bootstrap", "check", "build", "capture", "native-tests", "native-case-review"])
+        self.assertEqual(visited, ["portable-tests", "display-preflight", "bootstrap", "check", "build", "capture", "native-tests", "native-case-review"])
         preflight = json.loads((artifacts / "simulator-preflight.json").read_text())
         self.assertEqual(preflight["status"], "passed")
         self.assertEqual([entry["lane"] for entry in preflight["selections"]], ["native", "capture"])
@@ -624,7 +634,7 @@ class SimulatorFlowTests(unittest.TestCase):
     def test_low_disk_prevents_build_start_and_preserves_stage_failure(self):
         code, status, artifacts, visited = self.attempt({"build-disk-before": 1})
         self.assertEqual(code, 1)
-        self.assertEqual(visited, ["portable-tests", "bootstrap", "check"])
+        self.assertEqual(visited, ["portable-tests", "display-preflight", "bootstrap", "check"])
         self.assertEqual(status["stages"]["build"], "failed")
         self.assertEqual(status["stages"]["capture"], "not_run")
         self.assertIn("Disk reserve exhausted before build", (artifacts / "failure.txt").read_text())

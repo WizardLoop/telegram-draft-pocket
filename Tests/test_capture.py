@@ -272,8 +272,12 @@ class DarkCaptureFlowTests(unittest.TestCase):
                     self.run_take(artifacts, status_bar_unavailable=True)
                     self.execute.assert_called_once()
                 identity = json.loads((artifacts / "capture-identity.json").read_text())
-                self.assertEqual(identity["status_bar"]["status"], "unavailable")
-                self.assertEqual(identity["status_bar"]["reason"], "timed_out")
+                if framebuffer_error:
+                    self.assertNotIn("status_bar", identity)
+                else:
+                    self.assertEqual(identity["status_bar"]["status"], "unavailable")
+                    self.assertEqual(identity["status_bar"]["reason"], "timed_out")
+                    self.assertLess(self.trace.index("probe_framebuffer"), self.trace.index("status-bar"))
                 self.session.probe_framebuffer.assert_called_once()
                 self.session.cleanup.assert_called_once()
 

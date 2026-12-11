@@ -98,28 +98,28 @@ class EditorNativeEvidenceTests(unittest.TestCase):
         return [{"identifier": "RichTextEditorUIKitTests/DocumentTextSelectionTests/" + name + "()", "status": "Success"}
                 for name in sorted(editor.EXPECTED_METHODS)]
 
-    def test_all_three_exact_successes_are_required_without_crash_restart_or_native_issues(self):
+    def test_all_exact_successes_are_required_without_crash_restart_or_native_issues(self):
         with tempfile.TemporaryDirectory() as temporary:
             log = Path(temporary) / "raw.log"; log.write_text("** TEST EXECUTE SUCCEEDED **\n")
-            self.assertEqual(editor.verify_three_cases(self.cases(), {}, log), self.cases())
+            self.assertEqual(editor.verify_editor_cases(self.cases(), {}, log), self.cases())
             prefixed = self.cases()
             for case in prefixed:
                 case["identifier"] = case["identifier"].replace("RichTextEditorUIKitTests/", "RichTextEditorUIKitTests.")
-            editor.verify_three_cases(prefixed, {}, log)
-            variants = [self.cases()[:2], self.cases() + self.cases()[:1], self.cases()[:2] + self.cases()[:1]]
+            editor.verify_editor_cases(prefixed, {}, log)
+            variants = [[case for case in self.cases() if 'testNativeEngineCaretAffinityAtUnchangedOffset' not in case['identifier']], self.cases()[:2], self.cases() + self.cases()[:1], self.cases()[:-1] + self.cases()[:1]]
             for status in ("Failure", "Skipped", "Expected Failure"):
                 cases = self.cases(); cases[0]["status"] = status; variants.append(cases)
             wrong = self.cases(); wrong[0]["identifier"] += "Fake"; variants.append(wrong)
             for cases in variants:
                 with self.subTest(cases=cases), self.assertRaises(editor.package.PackageError):
-                    editor.verify_three_cases(cases, {}, log)
+                    editor.verify_editor_cases(cases, {}, log)
             for diagnostic in ("Fatal error: unowned reference", "Restarting after unexpected exit, crash, or test timeout"):
-                log.write_text(diagnostic + "\nExecuted 3 tests, with 0 failures\n")
+                log.write_text(diagnostic + "\nExecuted 4 tests, with 0 failures\n")
                 with self.assertRaisesRegex(editor.package.PackageError, "crash"):
-                    editor.verify_three_cases(self.cases(), {}, log)
-            log.write_text("three passed\n")
+                    editor.verify_editor_cases(self.cases(), {}, log)
+            log.write_text("four passed\n")
             with self.assertRaisesRegex(editor.package.PackageError, "xcresult contains"):
-                editor.verify_three_cases(self.cases(), {"issues": {"testFailureSummaries": {"_values": [{"message": "crash"}]}}}, log)
+                editor.verify_editor_cases(self.cases(), {"issues": {"testFailureSummaries": {"_values": [{"message": "crash"}]}}}, log)
 
     def test_real_native_schema_is_exported_without_opaque_bundle_or_other_payloads(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -141,7 +141,7 @@ class EditorNativeEvidenceTests(unittest.TestCase):
             with mock.patch.object(editor.subprocess, "run", side_effect=execute):
                 proof = editor.native_evidence(bundle, artifacts, log)
             self.assertEqual(proof["status"], "passed")
-            self.assertEqual(len(proof["cases"]), 3)
+            self.assertEqual(len(proof["cases"]), 4)
             self.assertTrue((artifacts / "xcresult-root.json").is_file())
             self.assertTrue((artifacts / "xcresult-tests-01.json").is_file())
             self.assertFalse(any(path.suffix == ".xcresult" or path.name == "opaque-diagnostic" for path in artifacts.rglob("*")))

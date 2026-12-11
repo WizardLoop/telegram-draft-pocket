@@ -50,7 +50,7 @@ jobs:
           python-version: '3.13'
       - name: Verify exact toolchain, reconstruct, build, test and attempt real capture
         # Leave time for failure evidence upload before the job's hard limit.
-        # The last measured app build alone took 69 minutes. Bound the entire
+        # The last measured app build alone took 81 minutes. Bound the entire
         # attempt while allowing the native checks and two real capture takes.
         timeout-minutes: 150
         env:
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Run the three native legacy editor selection tests
+      - name: Run native legacy and engine caret selection checks
         timeout-minutes: 35
         env:
           DRAFT_POCKET_FEATURE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}

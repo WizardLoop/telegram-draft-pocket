@@ -96,6 +96,7 @@ final class MediaBoxDraftRetentionTests: XCTestCase {
     }
 
     private var directory: URL!
+    private var mediaBoxes: [MediaBox] = []
     private let id = MediaResourceId("local-file-9101")
     private let bytes = Data((0 ..< 100_003).map { UInt8($0 % 251) })
 
@@ -105,10 +106,41 @@ final class MediaBoxDraftRetentionTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: self.directory)
+        // MediaBox creates both SQLite-backed StorageBoxes asynchronously. A
+        // test can finish its file reads before either database has opened.
+        // Never unlink their directory while those queued constructors run.
+        for mediaBox in self.mediaBoxes {
+            _ = try self.value(self.drain(mediaBox), description: "fixture: MediaBox and both storage queues drained")
+        }
+        self.mediaBoxes.removeAll()
+        // A failed drain throws before removal, preserving the directory for
+        // outstanding work instead of crashing a later, unrelated test.
+        try FileManager.default.removeItem(at: self.directory)
     }
 
     private var original: String { self.directory.path + "/" + self.id.stringRepresentation }
+
+    private func makeMediaBox() -> MediaBox {
+        let mediaBox = MediaBox(basePath: self.directory.path, isMainProcess: false)
+        self.mediaBoxes.append(mediaBox)
+        return mediaBox
+    }
+
+    private func drain(_ mediaBox: MediaBox) -> Signal<Void, NoError> {
+        // Drain data work first: it can enqueue storage updates. The two reads
+        // then run behind each StorageBox's deferred initialization and writes.
+        let dataQueueDrained = Signal<Void, NoError> { subscriber in
+            mediaBox.dataQueue.async {
+                subscriber.putNext(())
+                subscriber.putCompletion()
+            }
+            return EmptyDisposable
+        }
+        return dataQueueDrained
+        |> mapToSignal { _ in mediaBox.storageBox.all() }
+        |> mapToSignal { _ in mediaBox.cacheStorageBox.all() }
+        |> map { _ in () }
+    }
 
     private func stage(_ store: MediaBoxResourceRetention) throws -> MediaBoxResourceRetention.Resource {
         try self.bytes.write(to: URL(fileURLWithPath: self.original), options: .atomic)
@@ -117,13 +149,20 @@ final class MediaBoxDraftRetentionTests: XCTestCase {
         return try session.stage(id: self.id, completeSourcePath: self.original)
     }
 
-    private func value<T>(_ signal: Signal<T, NoError>) throws -> T {
-        let done = self.expectation(description: "native MediaBox callback")
+    private func waitFor(_ expectation: XCTestExpectation, file: StaticString = #filePath, line: UInt = #line) throws {
+        guard XCTWaiter.wait(for: [expectation], timeout: 15) == .completed else {
+            XCTFail("Timed out: \(expectation.expectationDescription)", file: file, line: line)
+            throw NSError(domain: "DraftRetentionTests.wait", code: 1)
+        }
+    }
+
+    private func value<T>(_ signal: Signal<T, NoError>, description: String = "native MediaBox callback", file: StaticString = #filePath, line: UInt = #line) throws -> T {
+        let done = self.expectation(description: description)
         let result = Atomic<T?>(value: nil)
         let disposable = (signal |> take(1)).start(next: { _ = result.swap($0) }, completed: { done.fulfill() })
         defer { disposable.dispose() }
-        self.wait(for: [done], timeout: 15)
-        return try XCTUnwrap(result.with { $0 })
+        try self.waitFor(done, file: file, line: line)
+        return try XCTUnwrap(result.with { $0 }, file: file, line: line)
     }
 
     func testReopenRestoresMissingOriginalFromVerifiedIndependentCopy() throws {
@@ -151,7 +190,7 @@ final class MediaBoxDraftRetentionTests: XCTestCase {
     }
 
     func testForceEvictionAndMoveDoNotRemoveOwnedOriginalOrAliases() throws {
-        let mediaBox = MediaBox(basePath: self.directory.path, isMainProcess: false)
+        let mediaBox = self.makeMediaBox()
         _ = try self.stage(mediaBox.draftResourceRetention)
         let alias = self.original + ".mov"
         XCTAssertEqual(link(self.original, alias), 0)
@@ -159,7 +198,7 @@ final class MediaBoxDraftRetentionTests: XCTestCase {
         XCTAssertFalse(mediaBox.draftResourceRetention.removeIfUnowned(paths: [alias]))
         let destination = self.directory.appendingPathComponent("moved-copy").path
         mediaBox.moveResourceData(self.id, toTempPath: destination)
-        mediaBox.dataQueue.sync {}
+        _ = try self.value(self.drain(mediaBox), description: "move: queued MediaBox operation completes")
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: destination)), self.bytes)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: self.original)), self.bytes)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: alias)), self.bytes)
@@ -219,7 +258,7 @@ final class MediaBoxDraftRetentionTests: XCTestCase {
     }
 
     func testRetainedReadsHonorExtensionAndRequestedRangeAfterCacheMutation() throws {
-        let mediaBox = MediaBox(basePath: self.directory.path, isMainProcess: false)
+        let mediaBox = self.makeMediaBox()
         _ = try self.stage(mediaBox.draftResourceRetention)
         try Data(repeating: 0xff, count: self.bytes.count).write(to: URL(fileURLWithPath: self.original), options: .atomic)
         let full = try self.value(mediaBox.resourceData(id: self.id, pathExtension: "mov", attemptSynchronously: true))
@@ -229,6 +268,54 @@ final class MediaBoxDraftRetentionTests: XCTestCase {
         let range = try self.value(mediaBox.resourceData(id: self.id, size: Int64(self.bytes.count), in: 17 ..< 1017, attemptSynchronously: false))
         XCTAssertTrue(range.1)
         XCTAssertEqual(range.0, self.bytes.subdata(in: 17 ..< 1017))
+    }
+
+    func testFixtureDrainWaitsForDeferredStorageInitialization() throws {
+        // Hold the actual shared StorageBox queue, then create a MediaBox whose
+        // two database constructors cannot yet run. No scheduler timing is
+        // needed to reproduce the fixture's formerly unjoined initialization.
+        let blocker = StorageBox(logger: StorageBox.Logger(impl: { _ in }), basePath: self.directory.path + "/blocking-storage", isMainProcess: false)
+        let entered = self.expectation(description: "storage queue held before MediaBox construction")
+        let released = self.expectation(description: "storage queue gate released")
+        let gate = DispatchSemaphore(value: 0)
+        let gateTimedOut = Atomic<Bool>(value: false)
+        let blockerDisposable = (blocker.all() |> take(1)).start(next: { _ in
+            entered.fulfill()
+            if gate.wait(timeout: .now() + 15) != .success {
+                _ = gateTimedOut.swap(true)
+            }
+            released.fulfill()
+        })
+        defer {
+            gate.signal()
+            blockerDisposable.dispose()
+        }
+        try self.waitFor(entered)
+
+        let mediaBox = self.makeMediaBox()
+        let drained = self.expectation(description: "both deferred storage constructors drained")
+        let didDrain = Atomic<Bool>(value: false)
+        let drainDisposable = self.drain(mediaBox).start(completed: {
+            _ = didDrain.swap(true)
+            drained.fulfill()
+        })
+        defer { drainDisposable.dispose() }
+        let dataQueued = self.expectation(description: "data barrier reached while storage queue is held")
+        mediaBox.dataQueue.async { dataQueued.fulfill() }
+        try self.waitFor(dataQueued)
+        XCTAssertFalse(didDrain.with { $0 })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: self.directory.path))
+        for path in ["storage/db/db_sqlite", "cache-storage/db/db_sqlite"] {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: self.directory.path + "/" + path))
+        }
+
+        gate.signal()
+        try self.waitFor(released)
+        try self.waitFor(drained)
+        XCTAssertFalse(gateTimedOut.with { $0 })
+        for path in ["storage/db/db_sqlite", "cache-storage/db/db_sqlite"] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: self.directory.path + "/" + path))
+        }
     }
 
     func testAbandonedPrepareIsReclaimedOnlyAfterFreshEmptyOwnerSnapshot() throws {

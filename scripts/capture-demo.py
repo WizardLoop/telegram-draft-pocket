@@ -26,7 +26,7 @@ from demo_crash_report import export_crash_summaries
 from demo_diagnostics import export_launch_report
 from emitted_test_runner import run_emitted, validate_emitted_script
 from private_runners import PrivateRunners
-from simulator import SimulatorSession
+from simulator import SimulatorSession, wait_for_recorder
 
 
 SCREENSHOTS = {
@@ -663,23 +663,6 @@ def inspect_media(raw, artifacts):
                  "-fps_mode", "passthrough", "-frames:v", "5", artifacts / "motion-%02d.png"])
 
 
-def wait_for_recorder(recorder, log_path, timeout=30):
-    """Require the native ready message, including output without a newline."""
-    deadline = time.monotonic() + timeout
-    while True:
-        code = recorder.poll()
-        if code is not None:
-            raise package.PackageError(f"Simulator recorder exited {code} before readiness; see capture-recorder.log")
-        with log_path.open("rb") as log:
-            output = log.read(1024 * 1024)
-        if b"Recording started" in output:
-            return
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise package.PackageError("Simulator recording did not report ready; XCTest was not started")
-        time.sleep(min(0.1, remaining))
-
-
 def capture(checkout, configuration, cache, artifacts, test_filter, *, appearance=None):
     if appearance not in (None, "dark"):
         raise package.PackageError("Capture supports only the optional dark QA appearance")
@@ -750,12 +733,14 @@ def capture(checkout, configuration, cache, artifacts, test_filter, *, appearanc
         session.release_build_server(checkout)
         session.prepare_framebuffer()
         session.boot()
+        # The bounded display recovery may reboot this UUID. Apply all visual
+        # settings afterwards so that the verified appearance belongs to this boot.
+        session.probe_framebuffer()
         if appearance is not None:
             identity["appearance"]["checks"].append(session.set_capture_appearance(appearance))
             identity_path.write_text(json.dumps(identity, indent=2) + "\n", encoding="utf-8")
         identity["status_bar"] = session.attempt_capture_status_bar()
         identity_path.write_text(json.dumps(identity, indent=2) + "\n", encoding="utf-8")
-        session.probe_framebuffer()
         recorder_path = artifacts / "capture-recorder.log"
         recorder_log = recorder_path.open("xb")
         identity["recorder_started_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()

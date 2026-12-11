@@ -33,7 +33,7 @@ BOUNDARY = (
     "Exact raw XCTest case starts/outcomes plus registered target and lifecycle status. "
     "The caller must supply the package for the tested revision. This checks recorded evidence, "
     "not log authenticity, installed binaries, full-client UI, visual quality or another revision. "
-    "The three separately run legacy UIKit editor cases are excluded. Hostless tests do not require xcresult."
+    "The separately run SwiftPM UIKit editor cases are excluded. Hostless tests do not require xcresult."
 )
 
 
