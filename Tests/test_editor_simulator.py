@@ -148,6 +148,43 @@ class EditorNativeEvidenceTests(unittest.TestCase):
 
 
 class EditorLifecycleTests(unittest.TestCase):
+    def test_header_check_runs_after_reconstruction_and_prevents_swiftpm_on_failure(self):
+        for failure in (False, True):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                artifacts = root / "evidence"
+                visited = []
+                commands = mock.Mock()
+                def run(name, command, **kwargs):
+                    visited.append(name)
+                    if name == "editor-header":
+                        self.assertEqual(Path(command[1]).name, "check-editor-header.py")
+                        self.assertEqual(command[command.index("--checkout") + 1], root / "draft-pocket-editor-telegram-ios")
+                        self.assertEqual(command[command.index("--artifacts") + 1], artifacts / "editor-header")
+                        self.assertEqual(kwargs["timeout"], 420)
+                        if failure:
+                            raise editor.package.PackageError("actual header compiler failed")
+                commands.run.side_effect = run
+                base = {"commit": "a" * 40, "native_test_simulator": {"device_type": "iPhone 17", "os_version": "27.0"}}
+                manifest = {"feature": {"patch": {"sha256": "b" * 64}}}
+                with mock.patch.object(editor, "hosted_paths", return_value=(root, artifacts)), \
+                        mock.patch.object(editor, "Commands", return_value=commands), \
+                        mock.patch.object(editor.package, "validate_package", return_value=(base, manifest)), \
+                        mock.patch.object(editor, "pinned_toolchain", return_value={}), \
+                        mock.patch.object(editor, "verify_local_dependencies", return_value={}), \
+                        mock.patch.object(editor, "execute_tests", side_effect=lambda *a: visited.append("swiftpm-tests") or {}) as native:
+                    self.assertEqual(editor.main(["--artifacts", str(artifacts)]), 1 if failure else 0)
+                status = json.loads((artifacts / "status.json").read_text())
+                self.assertEqual(visited[:3], ["bootstrap", "reconstruction", "editor-header"])
+                if failure:
+                    native.assert_not_called()
+                    self.assertEqual(status["status"], "failed")
+                    self.assertNotIn("editor_header", status)
+                else:
+                    native.assert_called_once()
+                    self.assertEqual(visited[-1], "swiftpm-tests")
+                    self.assertEqual(status["editor_header"], "passed")
+
     def test_build_then_boot_then_native_evidence_with_owned_cleanup_and_no_bazel(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); artifacts = root / "evidence"; artifacts.mkdir()

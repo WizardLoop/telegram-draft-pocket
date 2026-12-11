@@ -100,7 +100,7 @@ final class DocumentTextSelectionTests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             let expected: UITextStorageDirection = affinity == .upstream ? .backward : .forward
             let actualRange = try XCTUnwrap(editor.engine.selectedTextRange)
-            XCTAssertEqual(editor.engine.selectionAffinity, expected)
+            XCTAssertEqual(editor.engine.nativeSelectionAffinity, expected)
             XCTAssertEqual(try XCTUnwrap(actualRange.start as? IDRichTextPosition).affinity, expected)
             XCTAssertEqual(try XCTUnwrap(actualRange.end as? IDRichTextPosition).affinity, expected)
             XCTAssertEqual(editor.engine.offset(from: editor.engine.beginningOfDocument, to: actualRange.start), 2)
@@ -115,7 +115,7 @@ final class DocumentTextSelectionTests: XCTestCase {
         invalid.end.affinity = .downstream
         XCTAssertFalse(editor.setDocumentTextSelection(invalid))
         XCTAssertEqual(editor.documentTextSelection, selection)
-        XCTAssertEqual(editor.engine.selectionAffinity, .backward)
+        XCTAssertEqual(editor.engine.nativeSelectionAffinity, .backward)
 
         _ = editor.resignFirstResponder()
         editor.document = Document(blocks: [.paragraph(ParagraphBlock(id: BlockID("other"), runs: [TextRun(text: "other")]))])
@@ -124,7 +124,7 @@ final class DocumentTextSelectionTests: XCTestCase {
         XCTAssertTrue(editor.becomeFirstResponder())
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(editor.documentTextSelection, selection)
-        XCTAssertEqual(editor.engine.selectionAffinity, .backward)
+        XCTAssertEqual(editor.engine.nativeSelectionAffinity, .backward)
         editor.engine.insertText("X")
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(editor.document.runs(for: .paragraph(paragraph))?.map(\.text).joined(), "abXcdef")

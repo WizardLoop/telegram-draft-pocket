@@ -2022,7 +2022,7 @@ index 9fcc42d0df221cc872679c1c97e757e17b9d53d0..eb926590da296e02956847e47bdd118f
      if (![self hasValidatedCapability:
              IDUIKitBehaviorCapabilityTypingAttributes]) {
 diff --git a/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/TextView/IDBlockTextView+TextInput.m b/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/TextView/IDBlockTextView+TextInput.m
-index 71ffd694b49445744ec4c9c996d64b7bf76f1cd8..4831a18fb429a3d1fd96e8730ce23946c1f43c2e 100644
+index 71ffd694b49445744ec4c9c996d64b7bf76f1cd8..b70bdb58ae2b2e700b9964c5cc0d0f8dda533d18 100644
 --- a/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/TextView/IDBlockTextView+TextInput.m
 +++ b/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/TextView/IDBlockTextView+TextInput.m
 @@ -9,6 +9,8 @@
@@ -2034,10 +2034,14 @@ index 71ffd694b49445744ec4c9c996d64b7bf76f1cd8..4831a18fb429a3d1fd96e8730ce23946
  #import "IDUIKitInputControllerCapability.h"
  #import "IDUIKitInteractionCapability.h"
  #import "IDCanonicalTextStorageAdapterInternal.h"
-@@ -527,6 +529,74 @@
+@@ -527,6 +529,78 @@
      return self.id_behaviorInput.selectionAffinity;
  }
  
++- (UITextStorageDirection)nativeSelectionAffinity {
++    return [self selectionAffinity];
++}
++
 +- (IDRichTextSelectionReplacementResult)replaceSelectedTextRangePreservingAffinity:(UITextRange *)range {
 +    if (range != nil &&
 +        (![range.start isKindOfClass:IDRichTextPosition.class] ||
@@ -2060,13 +2064,13 @@ index 71ffd694b49445744ec4c9c996d64b7bf76f1cd8..4831a18fb429a3d1fd96e8730ce23946
 +                   ((IDRichTextPosition *)expected.start).affinity &&
 +               ((IDRichTextPosition *)actual.end).affinity ==
 +                   ((IDRichTextPosition *)expected.end).affinity &&
-+               (!actual.isEmpty || self.selectionAffinity == affinity);
++               (!actual.isEmpty || self.nativeSelectionAffinity == affinity);
 +    };
 +    __block UITextRange *previousRange = nil;
 +    __block UITextStorageDirection previousAffinity = UITextStorageDirectionForward;
 +    if (!TGRichTextInputDecPerform(^{
 +        previousRange = self.selectedTextRange;
-+        previousAffinity = self.selectionAffinity;
++        previousAffinity = self.nativeSelectionAffinity;
 +    }, NULL)) return IDRichTextSelectionReplacementResultRefused;
 +
 +    UITextStorageDirection requestedAffinity = range == nil
@@ -2099,7 +2103,7 @@ index 71ffd694b49445744ec4c9c996d64b7bf76f1cd8..4831a18fb429a3d1fd96e8730ce23946
 +        }];
 +        self.selectedTextRange = previousRange;
 +        restored = matches(self.selectedTextRange, previousRange, previousAffinity)
-+            && self.selectionAffinity == previousAffinity;
++            && self.nativeSelectionAffinity == previousAffinity;
 +    }, NULL);
 +    return rollbackCompleted && restored
 +        ? IDRichTextSelectionReplacementResultRefused
@@ -2110,10 +2114,10 @@ index 71ffd694b49445744ec4c9c996d64b7bf76f1cd8..4831a18fb429a3d1fd96e8730ce23946
      UITextRange *selection = self.selectedTextRange;
      BOOL hasSelection = selection != nil && !selection.empty;
 diff --git a/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/include/IDBlockTextView.h b/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/include/IDBlockTextView.h
-index 1da725bea45706056ec0e6844b32223bc0710689..23635fc045648712802c59023b51cac62dad6470 100644
+index 1da725bea45706056ec0e6844b32223bc0710689..497bf492c78fe3fb431c8c6bf07f508206c1e7fa 100644
 --- a/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/include/IDBlockTextView.h
 +++ b/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/include/IDBlockTextView.h
-@@ -259,8 +259,20 @@ API_AVAILABLE(ios(18.4))
+@@ -259,8 +259,21 @@ API_AVAILABLE(ios(18.4))
  
  @end
  
@@ -2125,8 +2129,9 @@ index 1da725bea45706056ec0e6844b32223bc0710689..23635fc045648712802c59023b51cac6
 +
  API_AVAILABLE(ios(18.4))
  @interface IDBlockTextView (TextInputConformance) <UITextInput>
-+/// Read from the actual input controller; its optional affinity setter is not implemented on every OS.
-+@property(nonatomic, readonly) UITextStorageDirection selectionAffinity;
++/// Required read-only access to the actual controller's optional UITextInput affinity getter.
++/// Use a distinct name so this declaration does not restrict UITextInput's readwrite property.
++@property(nonatomic, readonly) UITextStorageDirection nativeSelectionAffinity;
 +/// Replaces a native range, including affinity-only changes at identical offsets. Refused means the
 +/// prior native range and scalar affinity were verified after rollback; RollbackFailed makes no such
 +/// guarantee. Applied requires actual controller readback. No synthetic selection is kept.

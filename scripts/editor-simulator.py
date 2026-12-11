@@ -304,6 +304,9 @@ def main(argv=None):
             raise package.PackageError("Uploaded evidence must be separate from checkout and native products")
         commands.run("bootstrap", [sys.executable, ROOT / "scripts/package.py", "bootstrap", checkout], timeout=300)
         commands.run("reconstruction", [sys.executable, ROOT / "scripts/package.py", "check", checkout], timeout=120)
+        commands.run("editor-header", [sys.executable, ROOT / "scripts/check-editor-header.py",
+            "--checkout", checkout, "--artifacts", artifacts / "editor-header"], timeout=420)
+        status["editor_header"] = "passed"
         status["dependencies"] = verify_local_dependencies(checkout, base)
         (artifacts / "status.json").write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
         status["simulator"] = execute_tests(checkout, work, artifacts,

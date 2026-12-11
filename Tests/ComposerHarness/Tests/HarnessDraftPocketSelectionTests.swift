@@ -167,7 +167,7 @@ final class HarnessDraftPocketSelectionTests: XCTestCase {
         let captured = driver.node.currentInputContent()
         XCTAssertEqual(captured.selection.start.affinity, .upstream)
         XCTAssertTrue(captured.selection.isCollapsed)
-        XCTAssertEqual(driver.editor.engine.selectionAffinity, .backward)
+        XCTAssertEqual(driver.editor.engine.nativeSelectionAffinity, .backward)
         _ = driver.node.resignInputFirstResponder()
         driver.node.setInputContent(ChatInputContent(blocks: [HarnessEngine.paragraph("other")]),
                                     selection: .init(nsRange: NSRange(location: 0, length: 0), in: ChatInputContent(blocks: [HarnessEngine.paragraph("other")])))
@@ -198,7 +198,7 @@ final class HarnessDraftPocketSelectionTests: XCTestCase {
             XCTAssertFalse(observedMissingNativeSelection)
             XCTAssertEqual(driver.model().plainText, "abcdef")
             let expected: UITextStorageDirection = affinity == .upstream ? .backward : .forward
-            XCTAssertEqual(driver.editor.engine.selectionAffinity, expected)
+            XCTAssertEqual(driver.editor.engine.nativeSelectionAffinity, expected)
             XCTAssertEqual((driver.editor.engine.selectedTextRange?.start as? IDRichTextPosition)?.affinity, expected)
             XCTAssertEqual((driver.editor.engine.selectedTextRange?.end as? IDRichTextPosition)?.affinity, expected)
             XCTAssertEqual(driver.node.currentInputContent().selection.start.affinity,
@@ -214,7 +214,7 @@ final class HarnessDraftPocketSelectionTests: XCTestCase {
         contradictory.end.affinity = .downstream
         XCTAssertFalse(driver.editor.setDocumentTextSelection(contradictory))
         XCTAssertEqual(driver.editor.documentTextSelection, before)
-        XCTAssertEqual(driver.editor.engine.selectionAffinity, .forward)
+        XCTAssertEqual(driver.editor.engine.nativeSelectionAffinity, .forward)
         var invalidSnapshot = driver.node.currentInputContent().selection
         invalidSnapshot.start.offset = 4
         invalidSnapshot.end.offset = 4

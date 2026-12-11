@@ -263,6 +263,12 @@ def main(argv=None):
         invoke("bootstrap", [sys.executable, ROOT / "scripts/package.py", "bootstrap", checkout, "--submodules"])
         invoke("reconstruction", [sys.executable, ROOT / "scripts/package.py", "check", checkout, *demo_flags])
         status["stages"][stage] = "passed"
+        stage = "editor_header"
+        status["stages"][stage] = "running"
+        save()
+        invoke("editor-header", [sys.executable, ROOT / "scripts/check-editor-header.py",
+            "--checkout", checkout, "--artifacts", args.artifacts / "editor-header"])
+        status["stages"][stage] = "passed"
         stage = "build"
         status["stages"][stage] = "running"
         save()

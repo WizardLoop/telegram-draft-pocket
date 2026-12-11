@@ -7,7 +7,7 @@
         "action": "copy",
         "source": "Tests/ComposerHarness/Tests/HarnessDraftPocketSelectionTests.swift",
         "target": "Tests/ComposerHarness/Tests/HarnessDraftPocketSelectionTests.swift",
-        "sha256": "d82ce0a7c2d9a0ea7ffa1184b28820c828ca89bd52ba33bf4ecc30ac8d3167dd"
+        "sha256": "f85d46a9656207d582aada7d5e45ba54c0e87e5e09f9f8da6ebbe790641ac2c3"
       },
       {
         "action": "copy",
@@ -115,7 +115,7 @@
         "action": "copy",
         "source": "submodules/TelegramUI/Components/RichTextEditor/Tests/RichTextEditorUIKitTests/DocumentTextSelectionTests.swift",
         "target": "submodules/TelegramUI/Components/RichTextEditor/Tests/RichTextEditorUIKitTests/DocumentTextSelectionTests.swift",
-        "sha256": "e806319b546a07754ce7e4870fda6913b7eacc275bbebf21232ba3ed1e74f464"
+        "sha256": "84ea29a6ca5973a9d09cf7ce04187cc22a0c6b9dc3c1c3b522d8b606103a2d53"
       },
       {
         "action": "copy",
@@ -132,7 +132,7 @@
     ],
     "patch": {
       "source": "Integration/telegram-ios.patch",
-      "sha256": "222542e15c7b6f48dc5d1624ff1333b54261f9003bd7026250a9f07ec5af901d",
+      "sha256": "5399c85ca35d478daedde8e29a8577a588692d09c0b14351d8afae8b1d48d672",
       "files": [
         {
           "action": "modify",
@@ -330,13 +330,13 @@
           "action": "modify",
           "target": "submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/TextView/IDBlockTextView+TextInput.m",
           "before_sha256": "0f8a4dd19ae64eb6fdbf2c686f651788eb001df6ad038db88c0b3e905cf5ab8f",
-          "after_sha256": "5f5d8ae2b896846953af2881b93faebcbda644b4ccaf586fc171af02896b8f80"
+          "after_sha256": "744003d370fdcde9b74a3638a591a2986fb4712c99347f9b1de156b51f53b62d"
         },
         {
           "action": "modify",
           "target": "submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextInputDecUpstream/include/IDBlockTextView.h",
           "before_sha256": "0db3fd93a9c3c29b264a01d883f3e7b5ee5458ff98bb51f3603cfcb440780417",
-          "after_sha256": "795d94be3851d47c7b3d728c64383c3912f2210154547a9e500abd390771ede9"
+          "after_sha256": "3b45633916b433a514a2188c33188559cdcd457722abd6f8bc4a7f77c5306ba6"
         },
         {
           "action": "modify",
