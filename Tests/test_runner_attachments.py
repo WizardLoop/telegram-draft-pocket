@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -42,13 +43,17 @@ class RunnerAttachmentExportTests(unittest.TestCase):
             source = checkout / TARGET
             source.parent.mkdir(parents=True)
             source.write_bytes(cls.original.encode())
-            subprocess.run(["git", "init", "--quiet"], cwd=checkout, check=True,
+            # On Windows, an environment mock's restoration can drop empty values from the
+            # native environment while os.environ still contains them. Git's numbered config
+            # entries distinguish empty from missing, so pass the complete mapping explicitly.
+            environment = os.environ.copy()
+            subprocess.run(["git", "init", "--quiet"], cwd=checkout, check=True, env=environment,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--check", "-"],
-                           input=section.encode(), cwd=checkout, check=True,
+                           input=section.encode(), cwd=checkout, check=True, env=environment,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "-"],
-                           input=section.encode(), cwd=checkout, check=True,
+                           input=section.encode(), cwd=checkout, check=True, env=environment,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             cls.patched = source.read_text(encoding="utf-8")
 
@@ -82,6 +87,26 @@ class RunnerAttachmentExportTests(unittest.TestCase):
                  "_MakeXcresulttoolCommand": lambda args: ["xcrun", "xcresulttool", *args]}
         exec(compile(ast.Module(body=functions, type_ignores=[]), "pinned xcresult_util.py", "exec"), scope)
         return SimpleNamespace(**scope)
+
+    def test_patch_fixture_preserves_empty_git_config_after_environment_mock(self):
+        # Start a real fresh process with an empty numbered Git config value. Windows loses
+        # that value from implicit subprocess inheritance after patch.dict restores it, though
+        # Python's os.environ retains it. Exercise all three real fixture commands, including
+        # applying the packaged patch; no mocked Git result can make this regression pass.
+        code = """import importlib.util, os, sys
+from unittest import mock
+spec = importlib.util.spec_from_file_location("runner_attachment_fixture", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+with mock.patch.dict(os.environ, {"DRAFT_POCKET_EMPTY_CONFIG_PROBE": "1"}):
+    pass
+module.RunnerAttachmentExportTests.setUpClass()
+"""
+        environment = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.editor",
+                           GIT_CONFIG_VALUE_0="")
+        result = subprocess.run([sys.executable, "-X", "utf8", "-c", code, str(Path(__file__).resolve())],
+                                env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", errors="replace"))
 
     def test_observed_empty_array_no_longer_masks_failed_test(self):
         with self.assertRaisesRegex(KeyError, "_values"):

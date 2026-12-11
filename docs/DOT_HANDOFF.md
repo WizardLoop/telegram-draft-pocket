@@ -1,5 +1,7 @@
 # Draft Pocket handoff
 
+The [focused editor run](https://github.com/WizardLoop/telegram-draft-pocket/actions/runs/48688976856) on `c46de92c` passed all four real iOS Simulator cases, including the engine-backed caret affinity test at an unchanged offset. The [Linux checks](https://github.com/WizardLoop/telegram-draft-pocket/actions/runs/48688445718) passed all 310 cases, both Bazel probes and every clean and repeated reconstruction. These runs did not execute the Telegram story or the Postbox test suite. The original editor ZIP (artifact `16477210002`) is preserved locally with SHA-256 `41ba865652fb688f99d253f3e7ff29700a1c9be1bc23b383521e818db893680a`.
+
 Status: implementation draft; no approved production capture.
 
 The user selected a fictional `@wizardloop` conversation for the main demo. Keep the fixture visibly labelled offline and synthetic. It must run the production chat controller, composer and Pocket storage in a dedicated local account; it must not resolve the real username or connect to a real account.

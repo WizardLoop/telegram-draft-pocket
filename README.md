@@ -8,7 +8,7 @@ Put an unfinished Telegram iOS message aside, answer a quick question, and retur
 
 No completed story video or poster is available. The original failed-run movie and its frame measurements are preserved as diagnostic evidence; they do not demonstrate the requested interaction. [Capture status](Media/README.md) and [handoff](docs/DOT_HANDOFF.md) identify the remaining work. This repository does not include a mock chat or fabricated capture.
 
-The latest job log is preserved, but its uploaded archive was not recovered before expiry; no new movie is available. Follow-up work addresses the unsupported native affinity setter, asynchronous test-fixture cleanup and another legal empty runner-result array. These corrections have no completed Mac validation and do not establish a repaired Put Aside.
+The latest job log is preserved, but its uploaded archive was not recovered before expiry; no new movie is available. Follow-up work addresses the unsupported native affinity setter, asynchronous test-fixture cleanup and another legal empty runner-result array. The [focused editor run](https://github.com/WizardLoop/telegram-draft-pocket/actions/runs/48688976856) on `c46de92c` passed all four real iOS Simulator cases, including the engine-backed caret affinity test at an unchanged offset. The [Linux checks](https://github.com/WizardLoop/telegram-draft-pocket/actions/runs/48688445718) passed all 310 cases, both Bazel probes and every clean and repeated reconstruction. These runs did not execute the Telegram story or the Postbox test suite.
 
 ## The interaction
 
@@ -22,7 +22,7 @@ You are writing a long formatted message when a quick question arrives. Open Dra
 - Native composer entry and list, local English/Hebrew strings, accessibility labels, theme and Reduce Motion handling.
 - Durable media archives, transactional owners for cards/Undo/active drafts/pending messages, and explicit recovery of interrupted composer sends; byte-retention and lifecycle cases passed at `a940306`.
 
-Media transfers require complete, verified resource bytes before the composer can be cleared. Missing or unsupported resources are refused. Earlier revision `a940306` passed 64/65 native cases, including all media tests; one hosted affinity case failed. The later affinity correction failed at `b114fc4d` because UIKit does not implement the forwarded setter; replacement work remains unvalidated. Three legacy UIKit cases passed separately. The full-client story and visual QA remain outstanding. See [test evidence](docs/TESTING.md) and [limitations](docs/LIMITATIONS.md).
+Media transfers require complete, verified resource bytes before the composer can be cleared. Missing or unsupported resources are refused. Earlier revision `a940306` passed 64/65 native cases, including all media tests; one hosted affinity case failed. The later affinity correction failed at `b114fc4d` because UIKit does not implement the forwarded setter; the replacement passed the separate iOS editor check. The five full-client groups still need verification on this revision. Three legacy UIKit cases passed separately. The full-client story and visual QA remain outstanding. See [test evidence](docs/TESTING.md) and [limitations](docs/LIMITATIONS.md).
 
 Pocket cards remain on this device; the active draft uses Telegram's existing synchronization. No server API or Pocket cloud sync is added. Secret Chats, sent-message editing, unfinished recordings and independent forms are excluded.
 

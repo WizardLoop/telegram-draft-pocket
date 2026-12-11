@@ -1,5 +1,7 @@
 # Validation record
 
+The [focused editor run](https://github.com/WizardLoop/telegram-draft-pocket/actions/runs/48688976856) on `c46de92c` passed all four real iOS Simulator cases, including the engine-backed caret affinity test at an unchanged offset. The [Linux checks](https://github.com/WizardLoop/telegram-draft-pocket/actions/runs/48688445718) passed all 310 cases, both Bazel probes and every clean and repeated reconstruction. These runs did not execute the Telegram story or the Postbox test suite. The original editor ZIP (artifact `16477210002`) is preserved locally with SHA-256 `41ba865652fb688f99d253f3e7ff29700a1c9be1bc23b383521e818db893680a`.
+
 Updated: 2026-12-11. Development host: Windows, Python 3.13, Git for Windows. No Swift compiler, macOS, Xcode or iOS Simulator was available locally. Results below identify the tested revision; earlier passes do not validate later native changes.
 
 Latest [Mac run 44639922191](https://github.com/WizardLoop/telegram-draft-pocket/actions/runs/44639922191) tested `b114fc4d0011a248ac62cd41f0315eccc1a30683` and completed unsuccessfully. The full app built in 4,855.618 s and the demo UI target in 80.617 s. Both portable stages passed: 298 cases with two skips, in 21.932 s and 18.269 s. Capture then exceeded the 30-second framebuffer bound before recording or story/QA XCTest. No new movie was produced.
