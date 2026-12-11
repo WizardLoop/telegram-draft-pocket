@@ -34,6 +34,8 @@ jobs:
         run: bash scripts/bootstrap-telegram.sh "$RUNNER_TEMP/telegram-ios"
       - name: Reconstruct from the package and verify every changed file
         run: bash scripts/check-integration.sh "$RUNNER_TEMP/telegram-ios"
+      - name: Verify the editor header used by the SDK check on the reconstructed tree
+        run: python3 scripts/check-editor-header.py --verify-input-only --checkout "$RUNNER_TEMP/telegram-ios"
       - name: Verify repeat application detects the complete state
         run: bash scripts/apply-feature.sh "$RUNNER_TEMP/telegram-ios"
       - name: Reconstruct the actual demo from clean upstream and from the verified feature
@@ -43,7 +45,9 @@ jobs:
           bash scripts/check-integration.sh "$RUNNER_TEMP/telegram-ios-demo" --with-demo
           bash scripts/apply-feature.sh "$RUNNER_TEMP/telegram-ios-demo" --with-demo
           bash scripts/apply-feature.sh "$RUNNER_TEMP/telegram-ios" --with-demo
+          python3 scripts/check-editor-header.py --verify-input-only --checkout "$RUNNER_TEMP/telegram-ios-demo"
           bash scripts/apply-feature.sh "$RUNNER_TEMP/telegram-ios" --with-demo
+          python3 scripts/check-editor-header.py --verify-input-only --checkout "$RUNNER_TEMP/telegram-ios-demo"
       - name: Declare validation boundary
         run: echo 'Packaging only. This job does not compile Swift, build iOS, run native feature tests, or validate UI/capture.'
       - name: Preserve emitted-script compatibility evidence even after failure

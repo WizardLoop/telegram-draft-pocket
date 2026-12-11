@@ -30,7 +30,7 @@ def reconstructed_header(checkout, package_root):
     base, manifest = package.validate_package(package_root)
     if package.git(checkout, "rev-parse", "HEAD").decode().strip() != base["commit"]:
         raise package.PackageError("Header preflight checkout differs from the pinned upstream commit")
-    entries = [entry for entry in manifest["feature"]["files"] if entry.get("target") == HEADER]
+    entries = [entry for entry in manifest["feature"]["patch"]["files"] if entry.get("target") == HEADER]
     if (len(entries) != 1 or entries[0].get("action") != "modify"
             or not re.fullmatch(r"[0-9a-f]{64}", entries[0].get("after_sha256", ""))):
         raise package.PackageError("Header preflight requires the exact modified-header manifest entry")
@@ -142,10 +142,16 @@ def check(checkout, artifacts, package_root=ROOT):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkout", type=Path, required=True)
-    parser.add_argument("--artifacts", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--artifacts", type=Path, help="Output directory for the real Apple SDK check")
+    mode.add_argument("--verify-input-only", action="store_true", help="Verify reconstructed source identity without invoking a compiler")
     args = parser.parse_args(argv)
     try:
-        check(args.checkout, args.artifacts)
+        if args.verify_input_only:
+            _, _, digest = reconstructed_header(args.checkout.resolve(strict=True), ROOT)
+            print("Reconstructed editor header SHA-256", digest, "(compiler not run)")
+        else:
+            check(args.checkout, args.artifacts)
         return 0
     except (package.PackageError, OSError, ValueError, KeyError, TypeError) as error:
         print("Editor header preflight failed: " + str(error), file=sys.stderr)

@@ -42,6 +42,8 @@ The editor lane reconstructs the feature from the same pinned upstream commit, v
 
 Its `draft-pocket-editor-RUN-ATTEMPT` artifact contains unfiltered command logs, toolchain/commit/patch identity, owned-device lifecycle evidence, exported native xcresult JSON and `native-cases.json`. A pass requires exactly the four named native cases with `Success`, no native errors, no crash/restart indicator and successful cleanup. A zero exit code or a zero-test run is insufficient. Native binaries, DerivedData and opaque xcresult diagnostics stay outside the upload directory. Download from the run's Artifacts section; inspect `status.json` first and then each native case. This lane does not launch Telegram or produce a demo movie.
 
+[Short run 48700144697](https://github.com/WizardLoop/telegram-draft-pocket/actions/runs/48700144697) reconstructed the package and stopped before invoking Clang. The checker had looked in the overlay copy list for a header modified by the patch. It now verifies the reconstructed header against the patch's post-application digest. Linux exercises that same lookup on both the feature-only and demo trees before any macOS attempt.
+
 Before either lane builds its targets, it compiles the reconstructed `IDBlockTextView.h` against the selected iPhone Simulator SDK. Clang treats the Objective-C property-attribute mismatch as an error, matching the cause reported by Bazel in run 48693942272. The header digest, compiler arguments, diagnostics and result are under `editor-header/` in the run artifact. The focused editor lane also executes the four real XCTest cases. Passing this header check alone does not establish a successful app build.
 
 ## Owner-provided configuration

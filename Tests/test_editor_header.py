@@ -30,7 +30,7 @@ class EditorHeaderTests(unittest.TestCase):
         self.header.write_text("// portable source identity fixture\n")
         self.sha = header_check.package.digest(self.header.read_bytes())
         self.base = {"commit": "a" * 40, "versions": {"xcode": "27.1"}}
-        self.manifest = {"feature": {"files": [{"target": header_check.HEADER, "action": "modify", "after_sha256": self.sha}]}}
+        self.manifest = {"feature": {"files": [], "patch": {"files": [{"target": header_check.HEADER, "action": "modify", "after_sha256": self.sha}]}}}
         self.calls = []
         self.developer = self.root / "Xcode/Contents/Developer"
         self.sdk = self.developer / "Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.1.sdk"
@@ -97,13 +97,20 @@ class EditorHeaderTests(unittest.TestCase):
         self.assertEqual(report["commands"][-1]["status"], "passed")
         self.assertFalse(any(p.suffix == ".pcm" for p in self.artifacts.rglob("*")))
 
+    def test_real_package_finds_its_modified_header_before_checking_file_bytes(self):
+        base, manifest = header_check.package.validate_package(ROOT)
+        self.assertNotIn(header_check.HEADER, {entry["target"] for entry in manifest["feature"]["files"]})
+        with mock.patch.object(header_check.package, "git", return_value=base["commit"].encode()):
+            with self.assertRaisesRegex(header_check.package.PackageError, "does not match its package hash"):
+                header_check.reconstructed_header(self.checkout, ROOT)
+
     def test_header_hash_mismatch_and_duplicate_manifest_fail_before_any_compiler(self):
         for index, duplicate in enumerate((False, True)):
             with self.subTest(duplicate=duplicate):
                 self.artifacts = self.root / f"invalid-{index}"
                 if duplicate:
                     self.header.write_text("// portable source identity fixture\n")
-                    self.manifest["feature"]["files"] *= 2
+                    self.manifest["feature"]["patch"]["files"] *= 2
                 else:
                     self.header.write_text("changed source")
                 with self.patched(), self.assertRaises(header_check.package.PackageError):
